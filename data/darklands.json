@@ -1,0 +1,495 @@
+{
+  "schema_version": 1,
+  "catalog_status": "inventory_with_user_confirmed_copy_counts",
+  "army_copy_count_policy": "Use the per-card copy counts supplied by the user; every unmentioned army face has one copy.",
+  "army_copy_counts_confirmed": true,
+  "army_copy_counts_source": "user",
+  "asset_directories": {
+    "creatures": "res://assets/darklands/creatures/",
+    "curses": "res://assets/darklands/curses/",
+    "barriers": "res://assets/darklands/barriers/",
+    "lands": "res://assets/darklands/lands/",
+    "backs": "res://assets/darklands/backs/",
+    "board": "res://assets/darklands/board/"
+  },
+  "threat_rules": {
+    "conditions": ["always", "threat", "dire_threat"],
+    "threshold_is_inclusive": true,
+    "dire_threat_also_activates_threat": true,
+    "unmarked_effects_are_always_active": true,
+    "dire_effect_replaces_or_adds_to_threat": "card_specific",
+    "card_text_source": "Local card images; gameplay effects below are concise paraphrases, not card-text transcriptions."
+  },
+  "rules_inventory": {
+    "overlords_in_rules": 4,
+    "overlords_included_by_request": 5,
+    "army_cards_in_rules": 40,
+    "army_cards_in_catalog": 50,
+    "army_factions_in_catalog": 5,
+    "army_copies_per_faction": 10,
+    "unique_army_faces_found": 29,
+    "darkling_cards_in_rules": 4,
+    "unique_darkling_faces_found": 1,
+    "curse_cards_in_rules": 40,
+    "curse_cards_in_catalog": 45,
+    "barrier_cards_listed_in_pdf_components": 5,
+    "barrier_cards_available_for_mode": 7,
+    "barrier_faces_found": 7,
+    "difficulty_cards_listed_in_pdf_components": 2,
+    "difficulty_levels_in_rules": 4,
+    "difficulty_faces_found": 4,
+    "overlord_tracker_faces_found": 1,
+    "land_tiles_in_rules": 4
+  },
+  "overlords": [
+    {
+      "id": "captain_ratbeard",
+      "faction_id": "captain_ratbeard",
+      "name": "Капитан Крысобород",
+      "image": "res://assets/darklands/creatures/image (2).png",
+      "copies": 1,
+      "listed_in_rules": true
+    },
+    {
+      "id": "crushasaurus",
+      "faction_id": "crushasaurus",
+      "name": "Крушазавр!!!",
+      "image": "res://assets/darklands/creatures/image (4).png",
+      "copies": 1,
+      "listed_in_rules": true
+    },
+    {
+      "id": "experiment_quark",
+      "faction_id": "experiment_quark",
+      "name": "Эксперимент Кварка",
+      "image": "res://assets/darklands/creatures/image (22).png",
+      "copies": 1,
+      "listed_in_rules": true
+    },
+    {
+      "id": "skyklor",
+      "faction_id": "skyklor",
+      "name": "Слизескорп, Мать Слизи",
+      "image": "res://assets/darklands/creatures/image (27).png",
+      "copies": 1,
+      "listed_in_rules": true
+    },
+    {
+      "id": "three_little_fates",
+      "faction_id": "three_little_fates",
+      "name": "Три Малые Судьбы",
+      "image": "res://assets/darklands/creatures/image (35).png",
+      "copies": 1,
+      "listed_in_rules": false,
+      "include_by_user_request": true
+    }
+  ],
+  "card_effect_summaries": {
+    "overlords": {
+      "captain_ratbeard": [
+        {"condition":"always","trigger":"signature_move","exclusive_group":"signature_damage","summary":"Каждый соперник выбирает: получить 3 урона или назначить его одному своему Существу."},
+        {"condition":"threat","trigger":"signature_move","exclusive_group":"signature_damage","summary":"Вместо этого нанести 5 урона выбранной цели."},
+        {"condition":"dire_threat","trigger":"signature_move","exclusive_group":"signature_damage","summary":"Вместо этого нанести 7 урона выбранной цели."}
+      ],
+      "crushasaurus": [
+        {"condition":"always","trigger":"signature_move","interpretation_source":"user","summary":"Переместить всех Существ Тёмных Земель."},
+        {"condition":"threat","trigger":"signature_move","interpretation_source":"user","summary":"Положить по 3 жетона атаки на каждое перемещённое Существо."}
+      ],
+      "experiment_quark": [
+        {"condition":"always","trigger":"signature_move","summary":"Сбросить верхнюю карту Армии; каждый соперник наносит одному своему Существу урон, равный атаке сброшенного."},
+        {"condition":"dire_threat","trigger":"signature_move","summary":"Восстановить Повелителю жизни, равные защите сброшенного Существа."}
+      ],
+      "skyklor": [
+        {"condition":"always","trigger":"signature_move","summary":"Каждый соперник сбрасывает одну случайную карту."},
+        {"condition":"threat","trigger":"signature_move","summary":"После Коронного Приёма нанести 3 урона каждому сопернику с 3 или меньшим числом карт на руке."}
+      ],
+      "three_little_fates": [
+        {"condition":"always","trigger":"signature_move","summary":"Нанести 1 урон каждому Существу соперников."},
+        {"condition":"dire_threat","trigger":"turn","summary":"Каждый ход открывать дополнительное Проклятие."}
+      ]
+    },
+    "army_creatures": {
+      "cannon_fodder": [
+        {"condition":"always","trigger":"enter_road","summary":"Уменьшить жизни каждого соперника вдвое, округляя вверх."},
+        {"condition":"threat","trigger":"while_in_play","summary":"Это Существо получает +2 к атаке."}
+      ],
+      "doom_herald": [
+        {"condition":"always","trigger":"enter_road","summary":"Нанести 2 урона каждому не-Тёмному Существу."}
+      ],
+      "devils_duet": [
+        {"condition":"always","trigger":"destroyed","summary":"Призвать Теневого на Землю этого Существа."}
+      ],
+      "karkun_roka": [
+        {"condition":"always","trigger":"enter_play","summary":"За каждого соперника с 15 или менее жизнями Повелитель выполняет Коронный Приём."}
+      ],
+      "tailed_brigadier": [
+        {"condition":"always","trigger":"enter_play","summary":"Переместить каждое другое Существо Тёмных Земель."}
+      ],
+      "frost_fly": [
+        {"condition":"threat","trigger":"enter_land","summary":"Заморозить остальные Земли в этой линии."}
+      ],
+      "chameleon_temptress": [
+        {"condition":"always","trigger":"passive","summary":"В Портале это Существо не получает и не наносит урон."}
+      ],
+      "black_cats": [
+        {"condition":"always","trigger":"turn","summary":"Каждый ход открывать дополнительное Проклятие."}
+      ],
+      "gur_equation": [
+        {"condition":"always","trigger":"attack","summary":"Перед обычной атакой нанести урон, равный своей атаке, каждому сопернику и его Существам."},
+        {"condition":"threat","trigger":"while_in_play","summary":"Это Существо получает +1 к атаке."}
+      ],
+      "lab_unyr": [
+        {"condition":"always","trigger":"enter_play","summary":"Поместить копию из сброса Повелителя на пустую Тёмную Землю, если такая есть."}
+      ],
+      "mr_pisk": [
+        {"condition":"always","trigger":"passive","summary":"Это Существо нельзя ранить."},
+        {"condition":"always","trigger":"opponent_turn","summary":"В ход соперника он может потерять 4 жизни, чтобы переместить Мистера Писка на любую пустую Тёмную Землю."}
+      ],
+      "slime_mantis": [
+        {"condition":"always","trigger":"enter_road","summary":"Каждый соперник сбрасывает 2 случайные карты."},
+        {"condition":"dire_threat","trigger":"while_in_play","summary":"Это Существо получает +4 к атаке."}
+      ],
+      "professor_evan_quark": [
+        {"condition":"always","trigger":"enter_road","summary":"Повелитель дважды выполняет Коронный Приём."}
+      ],
+      "fiery_pet": [
+        {"condition":"always","trigger":"enter_land","summary":"Нанести 2 урона каждому другому Существу в этой линии."}
+      ],
+      "bubbling_kettle": [
+        {"condition":"threat","trigger":"enter_play","summary":"Повелитель выполняет Коронный Приём."}
+      ],
+      "road_killer": [
+        {"condition":"always","trigger":"enter_road","summary":"Уничтожить один Барьер."}
+      ],
+      "fallen_rat": [
+        {"condition":"always","trigger":"while_in_play","exclusive_group":"damage_token_attack_bonus","summary":"Получает +1 к атаке за каждый жетон урона на нём."},
+        {"condition":"dire_threat","trigger":"while_in_play","exclusive_group":"damage_token_attack_bonus","summary":"Бонус атаки становится +2 за каждый жетон урона."}
+      ],
+      "armored_rider": [
+        {"condition":"dire_threat","trigger":"while_in_play","summary":"Это Существо получает +8 к атаке."}
+      ],
+      "slime_swarm": [
+        {"condition":"always","trigger":"while_in_play","summary":"Получает +5 к атаке за каждого соперника с 3 или меньшим числом карт на руке."}
+      ],
+      "slime_beetle": [
+        {"condition":"always","trigger":"enter_play","summary":"Получает 1 урон за каждую карту на руках соперников."}
+      ],
+      "slizakula": [
+        {"condition":"always","trigger":"enter_play","summary":"Если Дорога пуста, призвать туда Теневого."}
+      ],
+      "black_cheese": [
+        {"condition":"always","trigger":"enter_play","summary":"Если Ров пуст, переместить это Существо туда."}
+      ],
+      "slizerantula": [
+        {"condition":"always","trigger":"defeat_creature","summary":"Владелец побеждённого Существа сбрасывает случайную карту."}
+      ],
+      "curseinator": [
+        {"condition":"always","trigger":"while_in_play","summary":"Получает +1 к атаке за каждое Проклятие в сбросе Повелителя."}
+      ],
+      "time_traveler": [
+        {"condition":"dire_threat","trigger":"enter_play","summary":"Переместить каждое Существо Тёмных Земель и поместить верхнюю карту Армии в Портал."}
+      ],
+      "trojan_lizard": [
+        {"condition":"threat","trigger":"destroyed","summary":"Призвать верхнюю карту Армии на Землю этого Существа."}
+      ],
+      "vile_nurse": [
+        {"condition":"always","trigger":"leave_play","exclusive_group":"overlord_heal","summary":"Восстановить Повелителю 5 жизней."},
+        {"condition":"dire_threat","trigger":"leave_play","exclusive_group":"overlord_heal","summary":"Вместо этого восстановить Повелителю 20 жизней."}
+      ],
+      "voltergeist": [
+        {"condition":"always","trigger":"enter_play","summary":"Положить по одному жетону атаки на это Существо за каждое Проклятие в сбросе Повелителя."}
+      ],
+      "port_rat_pirate": [
+        {"condition":"always","trigger":"combat_damage","summary":"Может наносить урон только сопернику с наибольшим количеством жизней и его Существам."}
+      ]
+    },
+    "curses": [
+      {"id":"curse_01","image":"image (1).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Тёмные Существа получают +3 к атаке в этом раунде."},
+        {"condition":"dire_threat","trigger":"creature_defeat","summary":"Когда Тёмное Существо побеждает врага, нанести владельцу избыточный урон."}
+      ]},
+      {"id":"curse_02","image":"image (2).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Каждый соперник может сбросить 2 карты; за каждого, кто не сбросил 2 карты, открыть дополнительное Проклятие."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Нанести 5 урона каждому сопернику без карт на руке."}
+      ]},
+      {"id":"curse_03","image":"image (3).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Переместить каждое Тёмное Существо."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Повелитель призывает дополнительное Существо в Портал."}
+      ]},
+      {"id":"curse_04","image":"image (4).png","effects":[
+        {"condition":"always","trigger":"next_turn","summary":"Открыть 3 Проклятия в следующий ход и оставить это Проклятие рядом с колодой как напоминание."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Предотвратить весь урон Повелителю в этом раунде."}
+      ]},
+      {"id":"curse_05","image":"image (5).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Тёмные Существа наносят урон только сопернику с наименьшим количеством жизней и его Существам."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Повелитель выполняет Коронный Приём."}
+      ]},
+      {"id":"curse_06","image":"image (6).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Снять по 3 жетона урона с каждого Тёмного Существа."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Повелитель выполняет Коронный Приём."}
+      ]},
+      {"id":"curse_07","image":"image (7).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Тёмные Существа получают +2 к атаке в этом раунде."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Каждый соперник уничтожает одно своё Строение."}
+      ]},
+      {"id":"curse_08","image":"image (8).png","effects":[
+        {"condition":"always","trigger":"overlord_damaged_by_creature","exclusive_group":"curse_damage_amount","summary":"В этом раунде нанести 6 урона каждому Существу соперника, которое наносит урон Повелителю."},
+        {"condition":"threat","trigger":"overlord_damaged_by_creature","exclusive_group":"curse_damage_amount","summary":"Вместо этого нанести 12 урона."}
+      ]},
+      {"id":"curse_09","image":"image (9).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"ward_amount","summary":"Тёмные Существа получают 3 Оберега в этом раунде."},
+        {"condition":"dire_threat","trigger":"curse_reveal","exclusive_group":"ward_amount","summary":"Вместо этого Тёмные Существа получают 5 Оберегов."}
+      ]},
+      {"id":"curse_10","image":"image (10).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"dark_stats","summary":"Тёмные Существа получают +2 к атаке и +2 Оберега в этом раунде."},
+        {"condition":"threat","trigger":"curse_reveal","exclusive_group":"dark_stats","summary":"Бонусы заменяются на +5 к атаке и +5 Оберегов."}
+      ]},
+      {"id":"curse_11","image":"image (11).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Тёмные Существа получают +3 к атаке в этом раунде."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Каждый соперник замораживает две свои Земли."}
+      ]},
+      {"id":"curse_12","image":"image (12).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Каждый соперник выбирает: Повелитель выполняет Коронный Приём или открывается ещё одно Проклятие."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Призвать Теневого на пустую Тёмную Землю."}
+      ]},
+      {"id":"curse_13","image":"image (13).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"portal_forest_ward","summary":"Тёмные Существа в Портале и Лесу получают 5 Оберегов в этом раунде."},
+        {"condition":"dire_threat","trigger":"curse_reveal","exclusive_group":"portal_forest_ward","summary":"Количество Оберегов увеличивается до 10."}
+      ]},
+      {"id":"curse_14","image":"image (14).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Снять по 5 жетонов урона с каждого Тёмного Существа."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Предотвратить весь урон, который Повелитель получил бы в этом раунде."}
+      ]},
+      {"id":"curse_15","image":"image (15).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Тёмные Существа получают +3 к атаке в этом раунде."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Каждый соперник уничтожает одно своё Строение."}
+      ]},
+      {"id":"curse_16","image":"image (16).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"destroyed_creature_count","summary":"Уничтожить Существо соперника с наибольшим количеством жетонов урона."},
+        {"condition":"threat","trigger":"curse_reveal","exclusive_group":"destroyed_creature_count","summary":"Вместо этого уничтожить два Существа."}
+      ]},
+      {"id":"curse_17","image":"image (17).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Тёмные Существа наносят двойной урон, но атакуют только соперника с наибольшим количеством жизней и его существ."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Повелитель выполняет Коронный Приём."}
+      ]},
+      {"id":"curse_18","image":"image (18).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Уничтожить каждое не-Тёмное Существо в Рву."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Также уничтожить каждое не-Тёмное Существо на Дороге."}
+      ]},
+      {"id":"curse_19","image":"image (19).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"discard_curse_count","summary":"Сыграть одно случайное Проклятие из сброса."},
+        {"condition":"dire_threat","trigger":"curse_reveal","exclusive_group":"discard_curse_count","summary":"Вместо этого сыграть два случайных Проклятия из сброса."}
+      ]},
+      {"id":"curse_20","image":"image (20).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Нанести 2 урона каждому не-Тёмному Существу."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Уничтожить каждое Строение."}
+      ]},
+      {"id":"curse_21","image":"image (21).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Повелитель выполняет Коронный Приём."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Тёмные Существа получают +2 к атаке в этом раунде."}
+      ]},
+      {"id":"curse_22","image":"image (22).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Повелитель выполняет Коронный Приём."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Тёмные Существа получают +2 Оберега в этом раунде."}
+      ]},
+      {"id":"curse_23","image":"image (23).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Переместить одно Тёмное Существо."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Снять с него 3 урона и положить на него 3 жетона атаки."}
+      ]},
+      {"id":"curse_24","image":"image (24).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Уничтожить Тёмное Существо с наибольшим количеством жетонов урона и призвать верхнюю карту Армии на его Землю."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Повелитель выполняет Коронный Приём."}
+      ]},
+      {"id":"curse_25","image":"image (25).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"portal_blast_damage","summary":"Нанести 3 урона каждому не-Тёмному Существу в Портале."},
+        {"condition":"threat","trigger":"curse_reveal","exclusive_group":"portal_blast_damage","summary":"Вместо этого нанести 7 урона."}
+      ]},
+      {"id":"curse_26","image":"image (26).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"portal_attack_tokens","summary":"Положить по 3 жетона атаки на Тёмных Существ в Портале."},
+        {"condition":"dire_threat","trigger":"curse_reveal","exclusive_group":"portal_attack_tokens","summary":"Вместо этого положить 6 жетонов атаки на одно Тёмное Существо в Портале."}
+      ]},
+      {"id":"curse_27","image":"image (27).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Положить по одному жетону атаки на каждое Тёмное Существо и выполнить Коронный Приём."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Положить ещё по два жетона атаки на каждое Тёмное Существо."}
+      ]},
+      {"id":"curse_28","image":"image (28).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"empty_road_summon","summary":"Если Дорога пуста, призвать туда Теневого."},
+        {"condition":"dire_threat","trigger":"curse_reveal","exclusive_group":"empty_road_summon","summary":"При пустой Дороге вместо Теневого призвать туда верхнюю карту Армии."},
+        {"condition":"always","trigger":"curse_reveal","summary":"Если Дорога не пуста, открыть ещё одно Проклятие."}
+      ]},
+      {"id":"curse_29","image":"image (29).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","exclusive_group":"road_attack_bonus","summary":"Каждое Тёмное Существо получает +3 к атаке в этом раунде."},
+        {"condition":"dire_threat","trigger":"curse_reveal","exclusive_group":"road_attack_bonus","summary":"Бонус заменяется на +5 к атаке."}
+      ]},
+      {"id":"curse_30","image":"image (30).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Переместить Тёмное Существо и призвать Теневого на Землю, которую оно покинуло."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Повторить описанный эффект."}
+      ]},
+      {"id":"curse_31","image":"image (31).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Переместить Тёмное Существо из Портала на пустую Дорогу."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Уничтожить каждое не-Тёмное Существо на Дороге."}
+      ]},
+      {"id":"curse_32","image":"image (32).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Нанести 8 урона крайнему левому Существу каждого соперника."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Заморозить крайнюю левую Землю каждого соперника."}
+      ]},
+      {"id":"curse_33","image":"image (33).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Нанести 8 урона крайнему правому Существу каждого соперника."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Заморозить крайнюю правую Землю каждого соперника."}
+      ]},
+      {"id":"curse_34","image":"image (34).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Уничтожить Существо с наименьшей атакой под контролем каждого соперника."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Нанести каждому сопернику 1 урон за каждое Существо в его сбросе."}
+      ]},
+      {"id":"curse_35","image":"image (35).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Уничтожить Существо соперника с наибольшей атакой; при равенстве соперники выбирают."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Нанести владельцу этого Существа урон, равный его атаке."}
+      ]},
+      {"id":"curse_36","image":"image (36).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Уничтожить Существо соперника с наибольшей защитой; при равенстве соперники выбирают."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Восстановить Повелителю количество жизней, равное защите уничтоженного Существа."}
+      ]},
+      {"id":"curse_37","image":"image (37).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Предотвратить весь урон Существам в Портале в этом раунде."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Положить 3 жетона атаки на Тёмное Существо в Портале."}
+      ]},
+      {"id":"curse_38","image":"image (38).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Уничтожить каждое не-Тёмное Существо на Дороге."},
+        {"condition":"threat","trigger":"curse_reveal","summary":"Открыть дополнительное Проклятие."}
+      ]},
+      {"id":"curse_39","image":"image (39).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Если в этом раунде уже было уничтожено Существо в Портале, Лесу или на Дороге, призвать Теневого на эту Землю."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Повелитель выполняет Коронный Приём."}
+      ]},
+      {"id":"curse_40","image":"image (40).png","effects":[
+        {"condition":"always","trigger":"curse_reveal","summary":"Нанести 5 урона каждому не-Тёмному Существу в Зоне со Строением."},
+        {"condition":"dire_threat","trigger":"curse_reveal","summary":"Уничтожить каждое Строение."}
+      ]}
+    ],
+    "barriers": [
+      {"id":"floating_barrier","image":"image (1).png","trigger":"barrier_breach","summary":"Добавить каждому Тёмному Существу 2 жетона огня: это наносит 2 урона сразу и по 2 урона в начале каждого хода его владельца."},
+      {"id":"mosquito_barrier","image":"image (2).png","trigger":"barrier_breach","summary":"Каждый игрок берёт 2 карты."},
+      {"id":"chaos_barrier","image":"image (3).png","trigger":"barrier_breach","summary":"Каждый игрок открывает верхнюю карту своей колоды и может бесплатно разыграть её."},
+      {"id":"death_barrier","image":"image (4).png","trigger":"barrier_breach","summary":"Уничтожить одно Тёмное Существо."},
+      {"id":"medicine_barrier","image":"image (5).png","trigger":"barrier_breach","summary":"Каждый игрок восстанавливает 5 жизней и снимает весь урон со своих Существ."},
+      {"id":"time_barrier","image":"image (6).png","trigger":"barrier_breach","summary":"Каждый игрок получает одно дополнительное действие в свой следующий ход."},
+      {"id":"diligence_barrier","image":"image (7).png","trigger":"barrier_breach","summary":"Положить по 2 жетона атаки на каждое дружественное Существо."}
+    ]
+  },
+  "army_creatures": [
+    {"id":"cannon_fodder","faction_id":"captain_ratbeard","name":"Пушечный Забияка","image":"image (1).png","attack":3,"defense":10,"copies":2},
+    {"id":"doom_herald","faction_id":"three_little_fates","name":"Изящный Вестник Рока","image":"image (5).png","attack":3,"defense":11,"copies":2},
+    {"id":"devils_duet","faction_id":"crushasaurus","name":"Дьявольский Дуэт","image":"image (7).png","attack":5,"defense":9,"copies":2},
+    {"id":"karkun_roka","faction_id":"captain_ratbeard","name":"Каркун Рока","image":"image (8).png","attack":6,"defense":8,"copies":2},
+    {"id":"tailed_brigadier","faction_id":"crushasaurus","name":"Хвостатый Бригадир","image":"image (9).png","attack":3,"defense":6,"copies":2},
+    {"id":"frost_fly","faction_id":"skyklor","name":"Морозная Муха","image":"image (10).png","attack":2,"defense":9,"copies":2},
+    {"id":"chameleon_temptress","faction_id":"crushasaurus","name":"Хамелеон-Вредитель","image":"image (11).png","attack":8,"defense":4,"copies":2},
+    {"id":"black_cats","faction_id":"three_little_fates","name":"Стая Чёрных Котов","image":"image (12).png","attack":2,"defense":11,"copies":2},
+    {"id":"gur_equation","faction_id":"experiment_quark","name":"Уравнение Гидры","image":"image (13).png","attack":1,"defense":13,"copies":1},
+    {"id":"lab_unyr","faction_id":"experiment_quark","name":"Лабораторный Упырь","image":"image (14).png","attack":5,"defense":5,"copies":4},
+    {"id":"mr_pisk","faction_id":"captain_ratbeard","name":"Мистер Писк","image":"image (15).png","attack":4,"defense":1,"copies":1},
+    {"id":"slime_mantis","faction_id":"skyklor","name":"Хищный Слизебогомол","image":"image (19).png","attack":2,"defense":13,"copies":2},
+    {"id":"professor_evan_quark","faction_id":"experiment_quark","name":"Профессор Эвелин Кварк","image":"image (20).png","attack":5,"defense":17,"copies":1},
+    {"id":"fiery_pet","faction_id":"three_little_fates","name":"Огненный Пит","image":"image (21).png","attack":2,"defense":11,"copies":1},
+    {"id":"bubbling_kettle","faction_id":"three_little_fates","name":"Бушующий Котёл","image":"image (23).png","attack":6,"defense":12,"copies":2},
+    {"id":"road_killer","faction_id":"crushasaurus","name":"Убийца Дорога","image":"image (24).png","attack":3,"defense":9,"copies":1},
+    {"id":"fallen_rat","faction_id":"captain_ratbeard","name":"Подлая Крыса","image":"image (25).png","attack":0,"defense":10,"copies":2},
+    {"id":"armored_rider","faction_id":"crushasaurus","name":"Панцирный Гонщик","image":"image (26).png","attack":2,"defense":20,"copies":2},
+    {"id":"slime_swarm","faction_id":"skyklor","name":"Рой Слизи","image":"image (28).png","attack":0,"defense":10,"copies":1},
+    {"id":"slime_beetle","faction_id":"skyklor","name":"Слизневый Жук","image":"image (29).png","attack":5,"defense":16,"copies":2},
+    {"id":"slizakula","faction_id":"skyklor","name":"Слизакула","image":"image (30).png","attack":7,"defense":4,"copies":1},
+    {"id":"black_cheese","faction_id":"captain_ratbeard","name":"Чёрный Сыр","image":"image (32).png","attack":11,"defense":4,"copies":2},
+    {"id":"slizerantula","faction_id":"skyklor","name":"Слизерантула","image":"image (33).png","attack":6,"defense":8,"copies":2},
+    {"id":"curseinator","faction_id":"three_little_fates","name":"Проклинатор","image":"image (34).png","attack":0,"defense":7,"copies":1},
+    {"id":"time_traveler","faction_id":"three_little_fates","name":"Путешественник Во Времени","image":"image (36).png","attack":5,"defense":7,"copies":2},
+    {"id":"trojan_lizard","faction_id":"crushasaurus","name":"Троянская Ящерица","image":"image (37).png","attack":6,"defense":3,"copies":1},
+    {"id":"vile_nurse","faction_id":"experiment_quark","name":"Мерзкая Медсестра","image":"image (38).png","attack":9,"defense":3,"copies":2},
+    {"id":"voltergeist","faction_id":"experiment_quark","name":"Вольтергейст","image":"image (39).png","attack":1,"defense":12,"copies":2},
+    {"id":"port_rat_pirate","faction_id":"captain_ratbeard","name":"Портовый Крыс-Пират","image":"image (40).png","attack":11,"defense":11,"copies":1}
+  ],
+  "darklings": [
+    {
+      "id": "shadow",
+      "name": "Теневой",
+      "image": "image (6).png",
+      "attack": 3,
+      "defense": 5,
+      "copies": 4,
+      "copies_confirmed_by_user": true
+    }
+  ],
+  "curse_images": {
+    "directory": "res://assets/darklands/curses/",
+    "file_pattern": "image ({index}).png",
+    "unique_faces_found": 40,
+    "physical_deck_size_in_rules": 40,
+    "physical_deck_size_in_catalog": 45,
+    "copy_counts_confirmed": true,
+    "copy_counts_source": "user",
+    "copies_per_image_default": 1,
+    "copies_by_image": {
+      "image (3).png": 2,
+      "image (9).png": 2,
+      "image (10).png": 2,
+      "image (23).png": 2,
+      "image (29).png": 2
+    }
+  },
+  "barriers": [
+    {"id":"floating_barrier","name":"Пылающий Барьер","image":"image (1).png","copies":1,"in_pool":true},
+    {"id":"mosquito_barrier","name":"Мозговой Барьер","image":"image (2).png","copies":1,"in_pool":true},
+    {"id":"chaos_barrier","name":"Барьер Хаоса","image":"image (3).png","copies":1,"in_pool":true},
+    {"id":"death_barrier","name":"Барьер Смерти","image":"image (4).png","copies":1,"in_pool":true},
+    {"id":"medicine_barrier","name":"Барьер Медицины","image":"image (5).png","copies":1,"in_pool":true},
+    {"id":"time_barrier","name":"Барьер Времени","image":"image (6).png","copies":1,"in_pool":true},
+    {"id":"diligence_barrier","name":"Барьер Доблести","image":"image (7).png","copies":1,"in_pool":true}
+  ],
+  "difficulty_cards": [
+    {
+      "id":"novices",
+      "name":"Новички",
+      "image":"res://assets/darklands/creatures/image (17).png",
+      "threat_hp":50,
+      "dire_threat_hp":20,
+      "threat_always_active":false,
+      "barrier_count":3
+    },
+    {
+      "id":"tough_guys",
+      "name":"Крутые парни",
+      "image":"res://assets/darklands/creatures/image (3).png",
+      "threat_hp":60,
+      "dire_threat_hp":30,
+      "threat_always_active":false,
+      "barrier_count":2
+    },
+    {
+      "id":"super_tough_guys",
+      "name":"Супер крутые парни",
+      "image":"res://assets/darklands/creatures/image (31).png",
+      "threat_hp":80,
+      "dire_threat_hp":50,
+      "threat_always_active":false,
+      "barrier_count":2
+    },
+    {
+      "id":"mythic_tough_guys",
+      "name":"Мифические крутые парни",
+      "image":"res://assets/darklands/creatures/image (16).png",
+      "threat_hp":null,
+      "dire_threat_hp":75,
+      "threat_always_active":true,
+      "barrier_count":1
+    }
+  ],
+  "overlord_tracker": "res://assets/darklands/creatures/image (18).png",
+  "land_tiles": [
+    {"id":"portal","name":"Портал","image":"res://assets/darklands/lands/image (21).png"},
+    {"id":"forest","name":"Лес","image":"res://assets/darklands/lands/image (20).png"},
+    {"id":"road","name":"Дорога","image":"res://assets/darklands/lands/image (19).png"},
+    {"id":"moat","name":"Ров","image":"res://assets/darklands/lands/image (22).png"}
+  ],
+  "unresolved": [
+    "Проверить распределение уникальных армейских карт по четырём фракциям."
+  ]
+}
