@@ -931,6 +931,7 @@ func atk_of(p: int, lane: int) -> int:
 	a += call_hook(hero_hook(p, "atk"), [p, c, lane], 0)
 	if train.active:
 		a += train.atk_bonus(p)
+	a += mode_attack_bonus(p, lane, c)
 	var t: Dictionary = players[p].turn
 	if t.get("cross_poll", 0) > 0 and is_type(c, "corn", p, lane):
 		a += int(t["cross_poll"]) * unique_land_types(p)
@@ -961,6 +962,11 @@ func atk_of(p: int, lane: int) -> int:
 	if has_text(c, p, "creature", lane, "immortal_maize_walker") and land_type(p, lane) == "corn":
 		a *= 3
 	return maxi(a, 0)
+
+
+## Mode-specific modifiers are added before multiplicative attack effects.
+func mode_attack_bonus(_p: int, _lane: int, _creature: CardInst) -> int:
+	return 0
 
 
 func def_of(p: int, lane: int) -> int:
@@ -2041,37 +2047,17 @@ func cmd_start_turn() -> void:
 
 # ---------------------------------------------------------------- turn flow
 
-func _start_turn(p: int) -> void:
+func _start_turn(p: int, reset_turn_state := true, prepare_turn := true) -> void:
 	var ps: PlayerState = players[p]
 	phase = "main"
-	entered_this_turn = 0
-	for side in players.size():
-		players[side].turn = {}
+	if reset_turn_state:
+		entered_this_turn = 0
+		for side in players.size():
+			players[side].turn = {}
 	await _emit({"type": "turn_start", "p": p})
 	await _log("— Ход %d: %s —" % [turn_number, ps.name])
-	# Effects that last "until the start of your next turn".
-	for side in players.size():
-		for lane in LANES:
-			var l: Dictionary = players[side].lands[lane]
-			if l.get("flip_until", -1) == p:
-				l["flip_until"] = -1
-				await flip_land(side, lane, false)
-			if l.get("override_until", -1) == p:
-				l["override_until"] = -1
-				l["override"] = ""
-				await _emit({"type": "land", "p": side, "lane": lane})
-			var c: CardInst = players[side].creatures[lane]
-			if c != null and c.flags.get("shield_until", -1) == p:
-				c.flags.erase("shield_until")
-	for e in in_play():
-		var c: CardInst = e[0]
-		if e[1] != p or not c.exhausted:
-			continue
-		if e[2] == "creature" and c.def().get("no_ready", false) and not c.lost_abilities:
-			continue
-		c.exhausted = false
-		c.flooped = false
-		await _emit({"type": "ready", "p": p, "uid": c.uid})
+	if prepare_turn:
+		await _prepare_turn(p)
 	await _start_effects(p)
 	if phase == "over":
 		return
@@ -2098,6 +2084,32 @@ func _start_turn(p: int) -> void:
 		ps.actions += train.item_actions(p)
 	await _emit({"type": "actions", "p": p})
 	await _check_state()
+
+
+func _prepare_turn(p: int) -> void:
+	# Effects that last "until the start of your next turn".
+	for side in players.size():
+		for lane in LANES:
+			var l: Dictionary = players[side].lands[lane]
+			if l.get("flip_until", -1) == p:
+				l["flip_until"] = -1
+				await flip_land(side, lane, false)
+			if l.get("override_until", -1) == p:
+				l["override_until"] = -1
+				l["override"] = ""
+				await _emit({"type": "land", "p": side, "lane": lane})
+			var c: CardInst = players[side].creatures[lane]
+			if c != null and c.flags.get("shield_until", -1) == p:
+				c.flags.erase("shield_until")
+	for e in in_play():
+		var c: CardInst = e[0]
+		if e[1] != p or not c.exhausted:
+			continue
+		if e[2] == "creature" and c.def().get("no_ready", false) and not c.lost_abilities:
+			continue
+		c.exhausted = false
+		c.flooped = false
+		await _emit({"type": "ready", "p": p, "uid": c.uid})
 
 
 ## The draw at the start of p's turn, with the extra ones of Улитка.
@@ -2705,6 +2717,7 @@ func _die(side: int, lane: int) -> void:
 			return
 	var kw := {}
 	var will := int(c.flags.get("last_will", -1))
+	var excess_damage := maxi(0, c.damage - def_of(side, lane)) if killer != null else 0
 	players[side].creatures[lane] = null
 	await _log("«%s» погибает." % c.card_name())
 	var host: CardInst = null
@@ -2722,6 +2735,9 @@ func _die(side: int, lane: int) -> void:
 	if killer != null and phase != "over":
 		kw = where(killer.uid)
 		if kw["zone"] == "creature" and kw["p"] != side:
+			await mode_creature_defeated(killer, kw["p"], c, side, lane, excess_damage)
+			if phase == "over":
+				return
 			for id: String in texts(killer, kw["p"], "creature", kw["lane"]):
 				await run_hook("killed_" + id, [killer, kw["p"], kw["lane"], c, side, lane])
 			if train.active:
@@ -2741,6 +2757,11 @@ func _die(side: int, lane: int) -> void:
 	for q in players.size():
 		if is_foe(q, side) and players[q].turn.get("tools", false) and phase != "over":
 			await heal_player(q, 2)
+
+
+func mode_creature_defeated(_killer: CardInst, _killer_side: int, _victim: CardInst,
+		_victim_side: int, _lane: int, _excess_damage: int) -> void:
+	pass
 
 
 func destroy_building(side: int, lane: int, kind := "building") -> void:
@@ -2805,6 +2826,10 @@ func _leave_play(c: CardInst, side: int, lane: int, kind: String, reason: String
 		players[c.owner].discard.append(c)
 		await _emit({"type": "leave", "p": side, "uid": c.uid, "dest": "discard", "reason": reason})
 	if not suppressed:
+		if not ids.is_empty():
+			await mode_leave_effect(c, side, lane, reason, info)
+			if phase == "over":
+				return
 		for id: String in ids:
 			await run_hook("leave_" + id, [c, side, lane, reason, info])
 			if phase == "over":
@@ -2819,6 +2844,10 @@ func _leave_play(c: CardInst, side: int, lane: int, kind: String, reason: String
 		if c.kind() == "creature":
 			add_turn(c.owner, "creatures_discarded")
 		await _discarded(c)
+
+
+func mode_leave_effect(_c: CardInst, _side: int, _lane: int, _reason: String, _info: Dictionary) -> void:
+	pass
 
 
 ## Карамельный верблюд and Бестелесный обжора may take a leaving creature under them.
@@ -3118,6 +3147,7 @@ func damage_creature(side: int, lane: int, amount: int, src := {}) -> int:
 	# Принцесса Черепах: attack tokens may stop damage to her creatures.
 	if amount > 0 and _hooks.has(hero_hook(side, "prevent")) and tokens(c, "atk_tok") > 0:
 		amount -= int(await run_hook(hero_hook(side, "prevent"), [side, c, amount]))
+	amount = mode_incoming_damage(side, lane, c, amount, src)
 	if amount <= 0:
 		return 0
 	for g_card: CardInst in c.under:
@@ -3138,6 +3168,10 @@ func damage_creature(side: int, lane: int, amount: int, src := {}) -> int:
 	else:
 		c.flags.erase("killer")
 	await _emit({"type": "damage", "p": side, "lane": lane, "uid": c.uid, "amount": amount})
+	return amount
+
+
+func mode_incoming_damage(_side: int, _lane: int, _creature: CardInst, amount: int, _src: Dictionary) -> int:
 	return amount
 
 

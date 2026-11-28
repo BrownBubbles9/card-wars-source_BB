@@ -82,7 +82,7 @@ func _check_menu() -> void:
 		var advanced := _button("Продвинутое обучение")
 		_check(advanced != null and not advanced.disabled, "advanced tutorial is available")
 		var trainer := _button("Тренажёр")
-		_check(trainer != null and trainer.disabled, "trainer is disabled")
+		_check(trainer != null and not trainer.disabled, "trainer is available")
 		_check(_button("Правила") != null and _button("Управление") == null,
 				"tutorial submenu contains rules but not controls")
 		await _check_rules()

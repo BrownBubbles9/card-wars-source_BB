@@ -7,6 +7,7 @@ extends SceneTree
 const Game = preload("res://scripts/core/game.gd")
 const CardDB = preload("res://scripts/core/card_db.gd")
 const AIView = preload("res://scripts/ai/ai_view.gd")
+const DarkBarriers = preload("res://scripts/darklands/darklands_barrier_effects.gd")
 
 
 class Scripted:
@@ -28,7 +29,8 @@ var bot: Scripted
 func _initialize() -> void:
 	var tests := ["t_setup", "t_turn_order", "t_rule_of_three", "t_attack_across", "t_attack_empty", "t_team_win",
 		"t_spirit_tower", "t_pick_foe", "t_hit_foes", "t_each_player", "t_pyramid_across", "t_frost_tokens",
-		"t_ai_view", "t_adjacent_middle", "t_knit_kitty"]
+		"t_ai_view", "t_adjacent_middle", "t_knit_kitty", "t_darklands_friendly_barriers",
+		"t_darklands_medicine", "t_darklands_chaos", "t_darklands_chaos_no_space"]
 	for t in tests:
 		_fresh()
 		await call(t)
@@ -73,6 +75,74 @@ func hand(p: int, id: String):
 	var c = mk(id, p)
 	g.players[p].hand.append(c)
 	return c
+
+
+func t_darklands_friendly_barriers() -> void:
+	var friendly = await put(0, "evil_eye", 0)
+	var teammate = await put(2, "evil_eye", 1)
+	var enemy = await put(1, "evil_eye", 0)
+	await DarkBarriers.brain(g, 0)
+	ok(g.players[0].hand.size() == 2 and g.players[2].hand.size() == 2 \
+		and g.players[1].hand.is_empty() and g.players[3].hand.is_empty(),
+		"Мозговой барьер даёт карты обоим союзникам, но не противникам")
+	await DarkBarriers.time(g, 0)
+	ok(g.players[0].next_actions == 1 and g.players[2].next_actions == 1 \
+		and g.players[1].next_actions == 0 and g.players[3].next_actions == 0,
+		"Барьер времени даёт действие каждому союзнику")
+	await DarkBarriers.valor(g, 0)
+	ok(g.tokens(friendly, "atk_tok") == 2 and g.tokens(teammate, "atk_tok") == 2 \
+		and g.tokens(enemy, "atk_tok") == 0,
+		"Барьер доблести добавляет жетоны существам обоих союзников")
+
+
+func t_darklands_medicine() -> void:
+	var friendly = await put(0, "evil_eye", 0)
+	var teammate = await put(2, "evil_eye", 1)
+	var enemy = await put(1, "evil_eye", 0)
+	friendly.damage = 3
+	teammate.damage = 4
+	enemy.damage = 2
+	for side in [0, 1, 2]:
+		g.players[side].team_hp = []
+		g.players[side].max_hp = 25
+	g.players[0].hp = 18
+	g.players[2].hp = 23
+	g.players[1].hp = 18
+	await DarkBarriers.medicine(g, 0)
+	ok(g.players[0].hp == 23 and g.players[2].hp == 25 and g.players[1].hp == 18,
+		"Барьер медицины лечит обоих союзников до их собственного максимума")
+	ok(friendly.damage == 0 and teammate.damage == 0 and enemy.damage == 2,
+		"Барьер медицины снимает урон только с дружественных существ")
+
+
+func t_darklands_chaos() -> void:
+	var keep = mk("evil_eye", 0)
+	var play = mk("evil_eye", 2)
+	g.players[0].deck = [keep]
+	g.players[2].deck = [play]
+	var opponent_top = g.players[1].deck.back()
+	bot.answers = ["Оставить", "Сыграть бесплатно", {"p": 2, "lane": 0, "row": "creature"}]
+	await DarkBarriers.chaos(g, 0)
+	ok(g.players[0].deck.back() == keep and g.players[2].deck.is_empty() \
+		and g.players[2].creatures[0] == play and g.players[1].deck.back() == opponent_top,
+		"Барьер хаоса позволяет каждому союзнику оставить или бесплатно разыграть свою карту")
+	ok(bot.asked.size() == 3 and bot.asked[0]["player"] == 0 \
+		and bot.asked[1]["player"] == 2 and bot.asked[2]["player"] == 2,
+		"Барьер хаоса запрашивает выбор у владельца каждой карты")
+
+
+func t_darklands_chaos_no_space() -> void:
+	g.players[0].deck.clear()
+	for lane in g.LANES:
+		var placed = await put(2, "evil_eye", lane)
+		placed.exhausted = true
+	var top = mk("evil_eye", 2)
+	g.players[2].deck = [top]
+	bot.answers = ["Сыграть бесплатно"]
+	await DarkBarriers.chaos(g, 0)
+	ok(g.players[2].deck.back() == top and bot.asked.size() == 1 \
+		and bot.asked[0]["player"] == 2,
+		"Барьер хаоса пропускает пустую колоду и не убирает карту, которую нельзя разыграть")
 
 
 # ---------------------------------------------------------------- tests

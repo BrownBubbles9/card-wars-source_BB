@@ -14,6 +14,7 @@ const Game = preload("res://scripts/core/game.gd")
 const Board = preload("res://scripts/ui/board.gd")
 const BasicTutorial = preload("res://scripts/ui/basic_tutorial.gd")
 const AdvancedTutorial = preload("res://scripts/ui/advanced_tutorial.gd")
+const Trainer = preload("res://scripts/ui/trainer.gd")
 const TutorialText = preload("res://scripts/ui/tutorial_text.gd")
 const CardView = preload("res://scripts/ui/card_view.gd")
 const CardBacks = preload("res://scripts/ui/card_backs.gd")
@@ -694,7 +695,9 @@ func show_tutorial_menu() -> void:
 		show_tutorial_language_menu(false, true))
 	v.add_child(advanced)
 	var trainer := WoodUI.button("Тренажёр", UI.ORANGE, font_size, button_size)
-	trainer.disabled = true
+	trainer.pressed.connect(func():
+		_close_overlay(root)
+		show_tutorial_language_menu(false, false, true))
 	v.add_child(trainer)
 	var rules := WoodUI.button("Правила", UI.ORANGE, font_size, button_size)
 	rules.pressed.connect(func():
@@ -706,7 +709,7 @@ func show_tutorial_menu() -> void:
 	_pop_in(v)
 
 
-func show_tutorial_language_menu(for_rules := false, for_advanced := false) -> void:
+func show_tutorial_language_menu(for_rules := false, for_advanced := false, for_trainer := false) -> void:
 	if _overlay_open:
 		return
 	var root := _overlay_root(Color(0.02, 0.01, 0.05, 0.6))
@@ -735,6 +738,8 @@ func show_tutorial_language_menu(for_rules := false, for_advanced := false) -> v
 				show_rules(choice[1], true)
 			elif for_advanced:
 				start_advanced_tutorial(choice[1])
+			elif for_trainer:
+				show_trainer_exercises(choice[1])
 			else:
 				start_basic_tutorial(choice[1]))
 		v.add_child(button)
@@ -744,6 +749,104 @@ func show_tutorial_language_menu(for_rules := false, for_advanced := false) -> v
 		show_tutorial_menu())
 	v.add_child(back)
 	_pop_in(v)
+
+
+func show_trainer_exercises(language := "ru") -> void:
+	if _overlay_open:
+		return
+	var root := _overlay_root(Color(0.02, 0.01, 0.05, 0.6))
+	var center := FitCenter.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _panel_box())
+	center.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	panel.add_child(v)
+	var title := WoodUI.label(TutorialText.get_text(language, "trainer_title", "Тренажёр"), 30, UI.CREAM, 4)
+	if language == "ko":
+		title.label_settings.font = TutorialText.korean_font()
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	var button_size := Vector2(400, Phone.TOUCH) if phone_layout else Vector2(500, 70)
+	for item: Array in [[0, "trainer_exercise_one", "Упражнение 1 — один ход"],
+			[1, "trainer_exercise_two", "Упражнение 2 — два хода"]]:
+		var button := WoodUI.button(TutorialText.get_text(language, item[1], item[2]), WoodUI.GOLD, 26, button_size)
+		if language == "ko":
+			button.add_theme_font_override("font", TutorialText.korean_font())
+		button.pressed.connect(func():
+			_close_overlay(root)
+			start_trainer_exercise(language, item[0]))
+		v.add_child(button)
+	var back := WoodUI.button(TutorialText.get_text(language, "rules_back", "Назад"), WoodUI.BACK, 26, Vector2(220, 62))
+	if language == "ko":
+		back.add_theme_font_override("font", TutorialText.korean_font())
+	back.pressed.connect(func():
+		_close_overlay(root)
+		show_tutorial_language_menu(false, false, true))
+	v.add_child(back)
+	_pop_in(v)
+
+
+func start_trainer_exercise(language: String, number: int) -> void:
+	_clear_title()
+	if not await _wait_ai([[_ai_levels[1], "jake"]]):
+		return
+	online = false
+	ai_mode = true
+	_ai_vs_ai_mode = false
+	seat = 0
+	_mode = "trainer"
+	game = Game.new()
+	if not Trainer.prepare(game, number):
+		push_error("Не удалось подготовить упражнение тренажёра: %d." % number)
+		show_title()
+		return
+	_new_board()
+	board.enable_ai(_new_ai_agent(1, "jake"), 1, 0)
+	var trainer := Trainer.new()
+	board.add_child(trainer)
+	trainer.start_exercise(game, board, language, number)
+	board.set_hands_hidden(false)
+
+
+func show_trainer_result(number: int, language: String, won: bool) -> void:
+	var title := TutorialText.get_text(language, "trainer_success", "Победа!") if won \
+			else TutorialText.get_text(language, "trainer_failure", "Задача не решена")
+	var text := TutorialText.get_text(language, "trainer_success_text", "Отлично! Упражнение выполнено.") if won \
+			else TutorialText.get_text(language, "trainer_failure_text", "Попробуй ещё раз: победи до конца отведённых ходов.")
+	var root := _message_overlay(title, text)
+	var row: Container
+	if phone_layout:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("v_separation", 10)
+		row = grid
+	else:
+		row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	root.get_meta("box").add_child(row)
+	for item: Array in [
+			["trainer_retry", "Повторить", func(): start_trainer_exercise(language, number)],
+			["trainer_choose", "Упражнения", func():
+				show_title()
+				show_trainer_exercises(language)],
+			["trainer_menu", "Главное меню", func(): show_title()]]:
+		var button := WoodUI.button(TutorialText.get_text(language, item[0], item[1]), UI.GREEN, 22, Vector2(210, 58))
+		if language == "ko":
+			button.add_theme_font_override("font", TutorialText.korean_font())
+		button.pressed.connect(func():
+			_close_overlay(root)
+			_end_game()
+			item[2].call())
+		row.add_child(button)
+	if language == "ko":
+		var font := TutorialText.korean_font()
+		for node: Node in root.find_children("*", "Label", true, false):
+			var label := node as Label
+			if label.label_settings != null:
+				label.label_settings.font = font
 
 
 func start_basic_tutorial(language := "ru") -> void:
@@ -1859,6 +1962,8 @@ func _team_start() -> void:
 # ================================================================ end of game
 
 func _on_game_over(winner: int, note := "") -> void:
+	if _mode == "trainer":
+		return
 	if _replay != null:
 		return          # a replay ends with its own screen (_on_replay_ended)
 	_music_hold = true  # the fight music gives way to the end tune (board.gd)

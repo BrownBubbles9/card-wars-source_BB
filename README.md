@@ -35,20 +35,26 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\make_dev_assets_pa
 
 В продвинутом обучении Бимо помогает Финну освоить огонь, мороз, «Хрум», «Бух» броненосцев и переворот земель. Для каждой механики предусмотрены подготовленная позиция и дополнительные практические задания. Язык подсказок и переводов свойств карт выбирается перед началом; сами карты и игровой интерфейс остаются на русском.
 
+В «Тренажёре» доступны две подготовленные задачи: победить за один или за два своих хода. Все обычные действия разрешены, во второй задаче соперник отвечает с помощью ИИ. Задачу можно повторить; язык подсказок выбирается перед началом.
+
 ## Тесты
 
 Тесты запускаются без окна:
 
 ```
 godot --headless --path . -s res://tests/rules_test.gd
+godot --headless --path . -s res://tests/darklands_rules_test.gd
+godot --headless --path . -s res://tests/darklands_game_test.gd
 godot --headless --path . -s res://tests/cards_test.gd
 godot --headless --path . -s res://tests/deck_rules_test.gd
 godot --headless --path . -s res://tests/hooks_test.gd
 godot --headless --path . -s res://tests/tutorial_menu_test.gd
+godot --headless --path . -s res://tests/trainer_test.gd
 godot --headless --path . -s res://tests/tutorial_language_test.gd
 godot --headless --path . -s res://tests/basic_tutorial_setup_test.gd
 godot --headless --path . -s res://tests/basic_tutorial_flow_test.gd
 godot --headless --path . -s res://tests/advanced_tutorial_test.gd
+godot --headless --path . -s res://tests/darklands_movement_test.gd
 godot --headless --path . -s res://tests/headless_texture_test.gd
 godot --headless --path . -s res://tests/sim.gd -- 300 1
 ```
@@ -59,6 +65,8 @@ godot --headless --path . -s res://tests/sim.gd -- 300 1
 ## Где что лежит
 
 - `scripts/core`: правила, движок партии, карты и их способности, реплеи.
+- `scripts/darklands`: экспериментальное ядро DarkLands: подготовка колод, вторжение, продвижение, Барьеры, эффекты Проклятий и часть эффектов существ. Фаза Проклятий поддерживает вложенные раскрытия, повторный розыгрыш из сброса и учёт уничтоженных существ в текущем раунде. Полный цикл партии, остальные эффекты существ и бой ещё не реализованы; запуск режима отключён.
+- `data/darklands.json`: локальный каталог DarkLands с краткими механическими сводками карт; исходные изображения и этот каталог не включаются в Git.
 - `scripts/ai`: ИИ соперника.
 - `scripts/train`: Бесконечный поезд.
 - `scripts/ui`: экраны, стол, конструктор колод, раскладка для телефонов.
