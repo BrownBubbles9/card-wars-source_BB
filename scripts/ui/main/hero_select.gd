@@ -52,7 +52,8 @@ func show_hero_select(mode: String) -> void:
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.add_theme_constant_override("separation", 22)
 	frame.add_child(v)
-	var titles := {"hotseat": "Выбор героев", "ai": "Игра против ИИ", "aivsai": "ИИ против ИИ", "net": "Твой герой",
+	var titles := {"hotseat": "Выбор героев", "darklands": "Герои DarkLands",
+		"ai": "Игра против ИИ", "aivsai": "ИИ против ИИ", "net": "Твой герой",
 		"run": "Бесконечный поезд", "teams": "2 на 2", "three": "На троих",
 		"sandbox": "Песочница", "sandbox_teams": "Песочница 2 на 2", "sandbox_three": "Песочница на троих"}
 	var teams := mode == "teams" or mode == "sandbox_teams"
@@ -91,6 +92,8 @@ func show_hero_select(mode: String) -> void:
 	match mode:
 		"hotseat":
 			slot_names = ["Игрок 1", "Игрок 2"]
+		"darklands":
+			slot_names = ["Герой 1", "Герой 2"]
 		"ai":
 			slot_names = ["Ты", "ИИ"]
 		"aivsai":
@@ -109,10 +112,17 @@ func show_hero_select(mode: String) -> void:
 	var randoms: Array = []
 	for i in slot_names.size():
 		var start_pick: String = m.my_hero if mode == "net" else (ss["heroes"][i] if seated else m._last_heroes[i])
+		if mode == "darklands":
+			start_pick = String(m._load_setting("darklands", "hero_%d" % i, m._last_heroes[i]))
 		if mode == "run":
 			start_pick = m._run_hero()
 		elif SandboxStart.is_mode(mode):
 			start_pick = m.sandbox_start.start_picks(mode)[i]
+		if mode == "darklands":
+			if not CardDB.valid_loadout(start_pick) or CardDB.is_custom(CardDB.loadout_deck(start_pick)):
+				start_pick = CardDB.hero_ids()[0]
+			if CardDB.is_no_hero(start_pick):
+				start_pick = CardDB.loadout_deck(start_pick)
 		picks.append(_legal_pick(start_pick))
 		randoms.append(ss["random"][i] if seated else false)
 	# hover: the card or deck under the pointer, shown in the text panel ("" = the active seat's).
@@ -135,7 +145,7 @@ func show_hero_select(mode: String) -> void:
 	var levels: Array = ss["levels"] if seated else m._ai_levels
 	# «С героем» / «Без героя»: a seat may play its deck without a hero card ("deck@"). Not in a
 	# run of the train: it has its own hero. The card a seat had comes back with the switch.
-	var hero_switch := mode != "run"
+	var hero_switch := mode != "run" and mode != "darklands"
 	var last_card := {}
 
 	# Steps: 1 hero card, 2 deck; the seat that picks is named in its colour.
@@ -369,8 +379,8 @@ func show_hero_select(mode: String) -> void:
 			deck_grid.remove_child(ch)
 			ch.queue_free()
 		deck_tiles.clear()
-		var decks: Array = CardDB.hero_ids() if mode == "run" else _deck_choices()
-		for d: String in decks + ([] if mode == "run" else [""]):
+		var decks: Array = CardDB.hero_ids() if mode == "run" or mode == "darklands" else _deck_choices()
+		for d: String in decks + ([] if mode == "run" or mode == "darklands" else [""]):
 			var dt := faces.tile(d, false)
 			deck_grid.add_child(dt["panel"])
 			if d != "":
@@ -422,6 +432,8 @@ func show_hero_select(mode: String) -> void:
 				state["active"] = (idx + 1) % slot_ui.size()
 				state["step"] = "hero"
 			refresh.call())
+		if mode == "darklands":
+			slot_ui[i]["random"].visible = false
 		if seated and i > 0:
 			# 2 на 2 and на троих: a seat is played by the AI or by a person at this PC.
 			var who_btn := WoodUI.button("", WoodUI.BLUE, 17, Vector2(112, 34))
@@ -476,7 +488,8 @@ func show_hero_select(mode: String) -> void:
 		if mode != "net":
 			m._back_to_play())
 	buttons.add_child(back)
-	var go := WoodUI.button({"net": "Готово", "run": "В путь!", "sandbox": "Начать", "sandbox_teams": "Начать",
+	var go := WoodUI.button({"net": "Готово", "run": "В путь!", "darklands": "Далее",
+		"sandbox": "Начать", "sandbox_teams": "Начать",
 		"sandbox_three": "Начать"}.get(mode, "В бой!"), WoodUI.GO, 32, Vector2(280, 60))
 	buttons.add_child(go)
 	go.set_meta("kn_primary", true)     # E presses it (key_nav.gd)
@@ -649,6 +662,12 @@ func _hero_select_done(mode: String, picks: Array, randoms: Array) -> void:
 	if mode == "run":
 		m._save_setting("run", "hero", heroes[0])
 		m.start_run(heroes[0], m._run_level())
+		return
+	if mode == "darklands":
+		m._last_heroes = heroes.duplicate()
+		for i in heroes.size():
+			m._save_setting("darklands", "hero_%d" % i, heroes[i])
+		m.show_darklands_setup(heroes)
 		return
 	if mode == "teams" or mode == "three":
 		var ss: Dictionary = m.seat_state(mode)

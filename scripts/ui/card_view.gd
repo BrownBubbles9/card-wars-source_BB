@@ -21,6 +21,7 @@ static var foil_on := true     # the shine on cards (the light band, the foil on
 var uid := -1
 var card_id := ""
 var face_up := true
+var custom_texture: Texture2D
 
 ## The target is in the parent's coordinates, unless on_screen: a card in a hand or on show
 ## keeps its place and size on the screen when the table under it is zoomed (the parent's
@@ -148,10 +149,11 @@ static func upright(id: String, tex: Texture2D) -> Texture2D:
 	return _upright_cache[id]
 
 
-func setup(p_uid: int, p_id: String, p_face_up: bool) -> void:
+func setup(p_uid: int, p_id: String, p_face_up: bool, p_custom_texture: Texture2D = null) -> void:
 	uid = p_uid
 	card_id = p_id
 	face_up = p_face_up
+	custom_texture = p_custom_texture
 	_seed = float(p_uid) * 1.731
 	_build()
 	_apply_texture()
@@ -182,7 +184,12 @@ func _build() -> void:
 
 
 func _apply_texture() -> void:
-	var tex: Texture2D = texture_for(card_id) if face_up and card_id != "" else CardBacks.texture()
+	var tex: Texture2D = CardBacks.texture()
+	if face_up and card_id != "":
+		if custom_texture != null:
+			tex = custom_texture
+		elif CardDB.has_def(card_id):
+			tex = texture_for(card_id)
 	_face.texture = tex
 	_shadow.texture = tex
 	# The faces are high resolution pictures; a card is drawn SIZE big whatever the picture's size
@@ -191,7 +198,8 @@ func _apply_texture() -> void:
 	_face.scale = _size / tex.get_size()
 	_shadow.scale = _face.scale
 	var foil := 0.0
-	if foil_on and face_up and card_id != "" and CardDB.get_def(card_id)["land"] == "rainbow":
+	if foil_on and face_up and custom_texture == null and CardDB.has_def(card_id) \
+			and CardDB.get_def(card_id)["land"] == "rainbow":
 		foil = 0.55
 	_mat.set_shader_parameter("foil", foil)
 	_mat.set_shader_parameter("sheen", 1.0 if foil_on else 0.0)

@@ -51,6 +51,8 @@ const Lobby = preload("res://scripts/ui/main/lobby.gd")
 const Watch = preload("res://scripts/ui/main/watch.gd")
 const Ranked = preload("res://scripts/ui/main/ranked.gd")
 const SandboxStart = preload("res://scripts/ui/main/sandbox_start.gd")
+const DarklandsSelect = preload("res://scripts/ui/main/darklands_select.gd")
+const DarklandsBoard = preload("res://scripts/ui/darklands_board.gd")
 const Social = preload("res://scripts/net/social.gd")
 const SocialPanel = preload("res://scripts/ui/social_panel.gd")
 const RUN_COLOR := Color(0.86, 0.32, 0.62)
@@ -98,6 +100,9 @@ var menu_layer: CanvasLayer        # the main menu, over the stage and under the
 var board = null
 var _folder_warned := false     # the warning about a folder the game cannot update in, once a launch
 var game = null
+var darklands_game = null
+var darklands_board = null
+var darklands_setup := {}
 var title_root: Control = null
 var net: Node
 var _overlay_open := false
@@ -187,6 +192,7 @@ var lobby := Lobby.new(self)
 var watch := Watch.new(self)
 var ranked := Ranked.new(self)
 var sandbox_start := SandboxStart.new(self)
+var darklands_select := DarklandsSelect.new(self)
 
 
 ## The version as players see it: in the menu, in bug reports and in saved games.
@@ -385,7 +391,7 @@ func _layout() -> void:
 
 func _process(_delta: float) -> void:
 	_animate_title()
-	var pill := board == null and run_screen == null and _open_builder() == null
+	var pill := board == null and darklands_board == null and run_screen == null and _open_builder() == null
 	if pill and phone_layout:
 		# A phone: windows take the whole screen, the corner button would lie on them.
 		for w in overlay.get_children():
@@ -405,7 +411,7 @@ func _process(_delta: float) -> void:
 ## Each is a mix: after its first track the others follow in a random order.
 func _update_music() -> void:
 	var want := "menu"
-	if board != null:
+	if board != null or darklands_board != null:
 		if not _music_hold:
 			want = "fight:" + _battle_music()
 		elif Time.get_ticks_msec() < _music_hold_until:
@@ -428,7 +434,7 @@ func _update_music() -> void:
 	if want == "":
 		# The game is over: its music sinks slowly under the end tune.
 		sfx.stop_music(2.5)
-	elif board != null and not _music_hold:
+	elif (board != null or darklands_board != null) and not _music_hold:
 		# A fight's music comes in after the tune of its start.
 		sfx.play_mix(want, tracks, first, 1.4, 3.0, 2.0)
 	elif was == "":
@@ -439,8 +445,9 @@ func _update_music() -> void:
 
 
 func _battle_music() -> String:
-	if _battle_track == "" and game != null and board.game != null:
-		var ps = game.players[board.rival_seat()]
+	if _battle_track == "" and game != null and (board != null or darklands_board != null):
+		var rival: int = 2 if darklands_board != null else board.rival_seat()
+		var ps = game.players[rival]
 		for id: String in [String(ps.hero_card), String(ps.hero)]:
 			var base := id.trim_suffix("_classic").trim_suffix("_promo").trim_suffix("_ks1")
 			if THEME_OF.has(base):
@@ -467,6 +474,9 @@ func _press_back() -> bool:
 		if b is Button and b.is_visible_in_tree() and not b.disabled and BACK_TEXTS.has(b.text):
 			found = b
 	if found == null:
+		if darklands_board != null:
+			darklands_board.menu_requested.emit()
+			return true
 		return false
 	found.pressed.emit()
 	return true
@@ -484,6 +494,10 @@ func show_title() -> void:
 	if board != null:
 		board.queue_free()
 		board = null
+	if darklands_board != null:
+		darklands_board.queue_free()
+		darklands_board = null
+	darklands_game = null
 	game = null
 	online = false
 	ai_mode = false
@@ -646,10 +660,11 @@ func show_play_menu() -> void:
 		["Реплеи", UI.PURPLE, ["", "", ""], show_replays],
 		["Наблюдать", Color(0.9, 0.72, 0.25), ["ice_king", "gunter"], watch.show_watch],
 		["Песочница", Color(0.62, 0.5, 0.85), ["bmo", "prismo"], sandbox_start.show_tables],
+		["DarkLands", Color(0.45, 0.3, 0.58), ["@res://assets/darklands/creatures/image (4).png"], func(): show_hero_select("darklands")],
 	]
 	var row: HBoxContainer = null
 	for i in modes.size():
-		if i == 0 or i == 6:
+		if i == 0 or i == 6 or i == 12:
 			row = HBoxContainer.new()
 			row.alignment = BoxContainer.ALIGNMENT_CENTER
 			row.add_theme_constant_override("separation", 10 if phone_layout else 18)
@@ -1490,6 +1505,89 @@ const RULES_TEXT := """[b][color=#ffd75a]Цель.[/color][/b] Снизь жиз
 
 func show_hero_select(mode: String) -> void:
 	hero_select.show_hero_select(mode)
+
+
+func show_darklands_setup(heroes: Array) -> void:
+	darklands_select.show_setup(heroes)
+
+
+func start_darklands_game() -> void:
+	if darklands_game == null or darklands_game.phase != "main":
+		push_error("DarkLands must be prepared through the initial invasion before opening its table.")
+		return
+	_clear_title()
+	_close_play_menu()
+	online = false
+	ai_mode = false
+	_ai_vs_ai_mode = false
+	seat = -1
+	_mode = "darklands"
+	game = darklands_game
+	if darklands_board != null:
+		darklands_board.queue_free()
+	darklands_board = DarklandsBoard.new()
+	darklands_board.name = "DarklandsBoard"
+	stage.add_child(darklands_board)
+	darklands_board.menu_requested.connect(_show_darklands_pause)
+	darklands_board.game_finished.connect(_show_darklands_result)
+	darklands_board.start(game)
+	_layout()
+
+
+func _show_darklands_pause() -> void:
+	if _overlay_open:
+		return
+	var root := _message_overlay("DarkLands", "Партия приостановлена.")
+	var buttons: CenterContainer = root.get_meta("box")
+	var choices := VBoxContainer.new()
+	choices.add_theme_constant_override("separation", 10)
+	buttons.add_child(choices)
+	var resume := WoodUI.button("Продолжить", UI.GREEN, 22, Vector2(220, 56))
+	choices.add_child(resume)
+	resume.pressed.connect(func(): _close_overlay(root))
+	var setup := WoodUI.button("К настройкам", UI.BLUE, 22, Vector2(220, 56))
+	choices.add_child(setup)
+	setup.pressed.connect(func():
+		_close_overlay(root)
+		if darklands_board != null:
+			darklands_board.queue_free()
+			darklands_board = null
+		game = null
+		darklands_select.show_setup(darklands_setup.get("heroes", [])))
+	var title := WoodUI.button("Главное меню", UI.PURPLE, 22, Vector2(220, 56))
+	choices.add_child(title)
+	title.pressed.connect(func():
+		_close_overlay(root)
+		show_title())
+
+
+func _show_darklands_result(winner: int) -> void:
+	if _overlay_open:
+		return
+	var heroes_won := winner == 0 or winner == 1
+	var title := "Герои победили!" if heroes_won else "Повелитель победил"
+	var root := _message_overlay(title, "Раунд %d завершён." % darklands_game.turn_number)
+	var buttons: CenterContainer = root.get_meta("box")
+	var choices := VBoxContainer.new()
+	choices.add_theme_constant_override("separation", 10)
+	buttons.add_child(choices)
+	var resume := WoodUI.button("Посмотреть поле", UI.GREEN, 22, Vector2(240, 56))
+	choices.add_child(resume)
+	resume.pressed.connect(func(): _close_overlay(root))
+	var setup := WoodUI.button("Новая партия", UI.BLUE, 22, Vector2(240, 56))
+	choices.add_child(setup)
+	setup.pressed.connect(func():
+		_close_overlay(root)
+		if darklands_board != null:
+			darklands_board.queue_free()
+			darklands_board = null
+		game = null
+		darklands_select.show_setup(darklands_setup.get("heroes", [])))
+	var title_button := WoodUI.button("Главное меню", UI.PURPLE, 22, Vector2(240, 56))
+	choices.add_child(title_button)
+	title_button.pressed.connect(func():
+		_close_overlay(root)
+		show_title())
 
 
 func _hero_select_done(mode: String, picks: Array, randoms: Array) -> void:

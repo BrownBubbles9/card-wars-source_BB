@@ -200,7 +200,7 @@
         {"condition":"always","trigger":"enter_play","summary":"Положить по одному жетону атаки на это Существо за каждое Проклятие в сбросе Повелителя."}
       ],
       "port_rat_pirate": [
-        {"condition":"always","trigger":"combat_damage","summary":"Может наносить урон только сопернику с наибольшим количеством жизней и его Существам."}
+        {"condition":"always","trigger":"damage_dealt","summary":"Может наносить урон только сопернику с наибольшим количеством жизней и его Существам."}
       ]
     },
     "curses": [

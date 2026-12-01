@@ -6,6 +6,7 @@ const Overlords = preload("res://scripts/darklands/darklands_overlord_effects.gd
 const DarkCard = preload("res://scripts/darklands/darklands_card.gd")
 const DarkCurses = preload("res://scripts/darklands/darklands_curse_effects.gd")
 const DarkCreatures = preload("res://scripts/darklands/darklands_creature_effects.gd")
+const Replay = preload("res://scripts/core/replay.gd")
 
 class Scripted:
 	var answer
@@ -23,6 +24,18 @@ class ReadyWatcher:
 	func play(event: Dictionary) -> void:
 		if event["type"] == "draw" and event["p"] == 0:
 			ready_before_draw = not card.exhausted and not card.flooped
+
+class FightWatcher:
+	var attacks := []
+	var damage_events := []
+	var game
+	func play(event: Dictionary) -> void:
+		if event["type"] == "attack":
+			attacks.append(event)
+		if event["type"] == "damage":
+			damage_events.append(event)
+			if game != null:
+				await game._check_state()
 
 class BrainOrderChooser:
 	var game
@@ -48,9 +61,15 @@ func _initialize() -> void:
 	await _test_creature_land_effects()
 	await _test_creature_entry_and_summoning()
 	await _test_creature_leave_effects()
+	await _test_shared_lane_palace()
+	await _test_dark_land_entry_from_card_movement()
+	await _test_mr_pisk()
 	await _test_invasion_and_prevention()
 	await _test_curse_effects()
 	await _test_damage_curses()
+	await _test_fight_phase()
+	await _test_round_cleanup()
+	await _test_planning_confirmation()
 	await _test_curse_phase()
 	print("DarkLands game foundation tests: %d failures" % failures)
 	quit(1 if failures else 0)
@@ -470,6 +489,163 @@ func _test_creature_leave_effects() -> void:
 		"Trojan Lizard summons the army's top creature on destruction under Threat")
 
 
+func _test_shared_lane_palace() -> void:
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/darklands.json"))
+	for side in [0, 1]:
+		var game = _game()
+		game.configure_overlord(catalog, "captain_ratbeard", "novices")
+		game.phase = "main"
+		game.players[2].hp = 50
+		game.players[side].buildings[0] = game._make_card("palace_of_bone", side)
+		var beetle = _dark_creature(game, catalog, "slime_beetle", 0)
+		game.dark_lanes[0] = null
+		await game.place_dark_creature(beetle, 0)
+		_ok(game.dark_lanes[0] == beetle and beetle.damage == 0,
+			"Either hero's Palace of Bone prevents a dark creature's enter-play effect")
+		game.dark_lanes[0] = null
+		var nurse = _dark_creature(game, catalog, "vile_nurse", 0)
+		await game.destroy_creature(2, 0)
+		_ok(game.players[2].hp == 50 and game.players[2].discard.has(nurse),
+			"Either hero's Palace of Bone prevents a dark creature's leave-play effect")
+
+	var land_entry = _game()
+	land_entry.configure_overlord(catalog, "captain_ratbeard", "novices")
+	land_entry.phase = "main"
+	land_entry.players[2].hp = 50
+	land_entry.players[1].buildings[2] = land_entry._make_card("palace_of_bone", 1)
+	var fly = _dark_creature(land_entry, catalog, "frost_fly", 2)
+	land_entry.dark_lanes[2] = null
+	await land_entry.place_dark_creature(fly, 2)
+	_ok(land_entry.players[0].lands[2]["frozen"] and land_entry.players[1].lands[2]["frozen"],
+		"Palace of Bone does not suppress a separate dark-land entry effect")
+
+	var ally = _game()
+	ally.configure_overlord(catalog, "captain_ratbeard", "novices")
+	ally.phase = "main"
+	ally.turn_player = 0
+	for land in ally.players[0].lands:
+		land["type"] = "corn"
+	ally.players[1].buildings[0] = ally._make_card("palace_of_bone", 1)
+	await ally._put_creature(0, ally._make_card("cornataur", 0), 0)
+	_ok(ally.players[2].hp == 95,
+		"An allied Palace of Bone does not suppress a hero's enter-play effect")
+
+
+func _test_dark_land_entry_from_card_movement() -> void:
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/darklands.json"))
+	var spell_game = _game()
+	spell_game.configure_overlord(catalog, "captain_ratbeard", "novices")
+	spell_game.phase = "main"
+	spell_game.dark_barriers = ["brain_barrier", "death_barrier"]
+	var road_killer = _dark_creature(spell_game, catalog, "road_killer", 2)
+	await spell_game.run_hook("spell_portal_to_nowhere",
+		[spell_game._make_card("portal_to_nowhere", 0), 0])
+	_ok(spell_game.dark_lanes[1] == road_killer and spell_game.dark_barriers.size() == 1,
+		"An ordinary spell moving a dark creature resolves its dark-land entry effect")
+
+	var face_down = _game()
+	face_down.configure_overlord(catalog, "captain_ratbeard", "novices")
+	face_down.phase = "main"
+	face_down.dark_barriers = ["brain_barrier", "death_barrier"]
+	face_down.players[2].lands[1]["flipped"] = true
+	var hidden_killer = _dark_creature(face_down, catalog, "road_killer", 2)
+	await face_down.move_creature(2, 2, 1)
+	_ok(face_down.dark_lanes[1] == hidden_killer and face_down.dark_barriers.size() == 2,
+		"Moving onto a facedown dark land does not trigger its entry effect")
+
+	var special = _game()
+	special.configure_overlord(catalog, "captain_ratbeard", "novices")
+	special.phase = "main"
+	special.dark_barriers = ["brain_barrier", "death_barrier"]
+	var moved_killer = _dark_creature(special, catalog, "road_killer", 2)
+	await special.move_dark_to(moved_killer, 1)
+	_ok(special.dark_lanes[1] == moved_killer and special.dark_barriers.size() == 1,
+		"The DarkLands movement command triggers land entry exactly once")
+
+	var swapped = _game()
+	swapped.configure_overlord(catalog, "captain_ratbeard", "novices")
+	swapped.phase = "main"
+	swapped.players[2].hp = 50
+	swapped.dark_barriers = ["brain_barrier", "death_barrier"]
+	var swapped_killer = _dark_creature(swapped, catalog, "road_killer", 2)
+	var fly = _dark_creature(swapped, catalog, "frost_fly", 1)
+	await swapped.swap_creatures(2, 2, 1)
+	_ok(swapped.dark_lanes[1] == swapped_killer and swapped.dark_lanes[2] == fly \
+		and swapped.dark_barriers.size() == 1 and swapped.players[0].lands[2]["frozen"] \
+		and swapped.players[1].lands[2]["frozen"],
+		"Swapping dark creatures resolves both entry effects at their new lands")
+
+	var controlled = _game()
+	controlled.configure_overlord(catalog, "captain_ratbeard", "novices")
+	controlled.phase = "main"
+	controlled.dark_barriers = ["brain_barrier", "death_barrier"]
+	var transferred = _dark_creature(controlled, catalog, "road_killer", 2)
+	controlled.dark_lanes[2] = null
+	controlled.players[0].creatures[2] = transferred
+	await controlled.take_control(0, 2, 2, 1)
+	_ok(controlled.dark_lanes[1] == transferred and controlled.dark_barriers.size() == 1,
+		"A dark creature entering a dark land through a control change resolves its land effect")
+
+
+func _test_mr_pisk() -> void:
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/darklands.json"))
+	var game = _game()
+	game.configure_overlord(catalog, "captain_ratbeard", "novices")
+	game.phase = "main"
+	game.players[0].actions = 2
+	var mouse = _dark_creature(game, catalog, "mr_pisk", 0)
+	var other_creature = _dark_creature(game, catalog, "doom_herald", 2)
+	var command := {"cmd": "move_mr_pisk", "uid": mouse.uid, "lane": 1}
+	var other := {"cmd": "move_mr_pisk", "uid": mouse.uid, "lane": 3}
+	var commands: Array = game.legal_commands(0)
+	_ok(commands.has(command) and commands.has(other) \
+		and not game.can_move_mr_pisk(0, mouse.uid, 0) \
+		and not game.can_move_mr_pisk(0, mouse.uid, 2) \
+		and not game.can_move_mr_pisk(0, mouse.uid, 4) \
+		and not game.can_move_mr_pisk(0, other_creature.uid, 1) \
+		and not game.can_move_mr_pisk(1, mouse.uid, 1),
+		"Mr. Pisk offers the active hero only empty dark destinations")
+	var replay = game.clone()
+	game.journal = []
+	var undo = game.undo_point(0)
+	await game.run_command(0, command)
+	await replay.run_command(0, command)
+	_ok(game.players[0].hp == 21 and game.players[0].actions == 2 \
+		and game.dark_lanes[1] == mouse and game.dark_lanes[0] == null \
+		and mouse.moved_this_turn and game.state_hash() == replay.state_hash() \
+		and game.journal.size() == 1 and game.journal[0]["c"] == command and game.undo_clean(undo),
+		"Mr. Pisk movement costs four HP but no action and can be undone")
+	game.undo_to(undo)
+	mouse = game.card(mouse.uid)
+	_ok(game.players[0].hp == 25 and game.dark_lanes[0] == mouse,
+		"Undo restores the hero's HP and Mr. Pisk's position")
+	game.select_planning_player(1)
+	await game.run_command(1, other)
+	_ok(game.players[1].hp == 21 and game.players[0].hp == 25 and game.dark_lanes[3] == mouse,
+		"Either hero may pay their own HP to move Mr. Pisk")
+	game.players[1].actions = 0
+	await game.run_command(1, {"cmd": "move_mr_pisk", "uid": mouse.uid, "lane": 1})
+	_ok(game.players[1].hp == 17 and game.players[1].actions == 0 and game.dark_lanes[1] == mouse,
+		"Mr. Pisk may be moved repeatedly without spending actions")
+	mouse.lost_abilities = true
+	_ok(not game.can_move_mr_pisk(1, mouse.uid, 0),
+		"Mr. Pisk cannot be moved by his ability after losing his text")
+	mouse.lost_abilities = false
+	game.phase = "curse_complete"
+	_ok(not game.can_move_mr_pisk(1, mouse.uid, 0),
+		"Mr. Pisk's optional movement is only available during planning")
+
+	var lethal = _game()
+	lethal.configure_overlord(catalog, "captain_ratbeard", "novices")
+	lethal.phase = "main"
+	lethal.players[0].hp = 4
+	var lethal_mouse = _dark_creature(lethal, catalog, "mr_pisk", 0)
+	await lethal.run_command(0, {"cmd": "move_mr_pisk", "uid": lethal_mouse.uid, "lane": 1})
+	_ok(lethal.phase == "over" and lethal.winner == 2 and lethal.players[0].hp == 0 \
+		and lethal.dark_lanes[0] == lethal_mouse and lethal.dark_lanes[1] == null,
+		"Paying the last four HP loses immediately without moving Mr. Pisk")
+
+
 func _test_invasion_and_prevention() -> void:
 	var path := "res://data/darklands.json"
 	if not FileAccess.file_exists(path):
@@ -529,7 +705,41 @@ func _curse_game():
 func _test_damage_curses() -> void:
 	var catalog := {"army_creatures": [
 		{"id": "doom_herald", "name": "Вестник", "attack": 2, "defense": 20, "image": ""},
+		{"id": "port_rat_pirate", "name": "Пират", "attack": 11, "defense": 11, "image": ""},
+		{"id": "slime_beetle", "name": "Жук", "attack": 5, "defense": 16, "image": ""},
 	]}
+	var doubled_beetle = _curse_game()
+	doubled_beetle.players[0].hand.resize(2)
+	doubled_beetle.players[1].hand.resize(2)
+	doubled_beetle.dark_damage_curses = ["curse_17"]
+	var beetle = _dark_creature(doubled_beetle, catalog, "slime_beetle", 0)
+	doubled_beetle.dark_lanes[0] = null
+	await doubled_beetle.place_dark_creature(beetle, 0)
+	_ok(beetle.damage == 8,
+		"Healthy Choice doubles Slime Beetle's self-inflicted enter-play damage")
+
+	var restricted_beetle = _curse_game()
+	restricted_beetle.players[0].hand.resize(2)
+	restricted_beetle.players[1].hand.resize(2)
+	restricted_beetle.dark_damage_curses = ["curse_05"]
+	var chooser := Scripted.new()
+	restricted_beetle.chooser = chooser
+	var protected_beetle = _dark_creature(restricted_beetle, catalog, "slime_beetle", 0)
+	restricted_beetle.dark_lanes[0] = null
+	await restricted_beetle.place_dark_creature(protected_beetle, 0)
+	_ok(protected_beetle.damage == 0 and chooser.asked.is_empty(),
+		"Finish the Weak prevents Slime Beetle's self-damage without an irrelevant target choice")
+
+	var pirate_game = _curse_game()
+	var pirate = _dark_creature(pirate_game, catalog, "port_rat_pirate", 0)
+	pirate_game.players[0].hp = 20
+	await pirate_game.damage_player(0, 2, pirate, {"kind": "effect", "p": 2})
+	await pirate_game.damage_player(1, 2, pirate, {"kind": "effect", "p": 2})
+	pirate.lost_abilities = true
+	await pirate_game.damage_player(0, 2, pirate, {"kind": "effect", "p": 2})
+	_ok(pirate_game.players[0].hp == 18 and pirate_game.players[1].hp == 23,
+		"Port Rat Pirate restricts ability damage as well as combat damage unless it loses its text")
+
 	var weak = _curse_game()
 	var weak_source = _dark_creature(weak, catalog, "doom_herald", 0)
 	weak.players[0].hp = 20
@@ -586,7 +796,7 @@ func _test_damage_curses() -> void:
 	area.players[1].creatures[1] = third
 	await DarkCurses.resolve(area, "curse_05")
 	await DarkCurses.resolve(area, "curse_17")
-	var chooser := Scripted.new()
+	chooser = Scripted.new()
 	chooser.answer = "Игрок 2: " + area.players[1].name
 	area.chooser = chooser
 	await DarkCreatures.enter_land(area, herald, 1)
@@ -624,6 +834,409 @@ func _test_damage_curses() -> void:
 	await DarkCurses.resolve(signature, "curse_17")
 	_ok(signature.players[0].hp == 15 and signature.players[1].hp == 15,
 		"Both Threat signatures damage both heroes without creature damage modifiers")
+
+
+func _test_fight_phase() -> void:
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/darklands.json"))
+	var simultaneous = _curse_game()
+	simultaneous.phase = "curse_complete"
+	var enemy = _dark_creature(simultaneous, catalog, "slizerantula", 0)
+	var first = simultaneous._make_card("evil_eye", 0)
+	var second = simultaneous._make_card("evil_eye", 1)
+	first.temp_atk = 20
+	first.temp_def = 20
+	second.temp_atk = 20
+	second.temp_def = 20
+	simultaneous.players[0].creatures[0] = first
+	simultaneous.players[1].creatures[0] = second
+	var simultaneous_watcher := FightWatcher.new()
+	simultaneous_watcher.game = simultaneous
+	simultaneous.animator = simultaneous_watcher
+	var second_hand: int = simultaneous.players[1].hand.size()
+	var completed: bool = await simultaneous.begin_fight_phase()
+	_ok(completed and simultaneous.phase == "fight_complete" and simultaneous.dark_lanes[0] == null \
+		and first.damage == 6 and second.damage == 6 \
+		and simultaneous.players[2].discard.has(enemy) \
+		and simultaneous_watcher.damage_events.filter(func(e): return e["uid"] == enemy.uid).size() == 2,
+		"Both heroes and the dark creature deal full simultaneous damage before defeat")
+	_ok(simultaneous.players[1].hand.size() == second_hand,
+		"Slizerantula does not discard when neither defender is defeated")
+	simultaneous.animator = null
+	simultaneous_watcher.game = null
+
+	var blocked = _curse_game()
+	blocked.phase = "curse_complete"
+	var guard = blocked._make_card("evil_eye", 0)
+	guard.flooped = true
+	guard.exhausted = true
+	guard.temp_def = 20
+	blocked.players[0].creatures[0] = guard
+	var blocked_enemy = _dark_creature(blocked, catalog, "doom_herald", 0)
+	await blocked.begin_fight_phase()
+	_ok(guard.damage == 3 and blocked_enemy.damage == 0 \
+		and blocked.players[0].hp == 25 and blocked.players[1].hp == 22,
+		"A flooped creature protects its hero without attacking; an empty spot takes damage")
+
+	var open = _curse_game()
+	open.phase = "curse_complete"
+	var open_a = open._make_card("evil_eye", 0)
+	var open_b = open._make_card("evil_eye", 1)
+	open.players[0].creatures[1] = open_a
+	open.players[1].creatures[1] = open_b
+	var combined: int = open.combat_atk(0, 1, null, 1, true) + open.combat_atk(1, 1, null, 1, true)
+	await open.begin_fight_phase()
+	_ok(open.players[2].hp == 99 - combined and open_a.exhausted and open_b.exhausted,
+		"Both ready heroes attack the overlord on an empty dark land")
+
+	var order = _curse_game()
+	order.phase = "curse_complete"
+	order.players[2].hp = 1
+	order.players[0].hp = 1
+	var winner = order._make_card("evil_eye", 0)
+	order.players[0].creatures[0] = winner
+	_dark_creature(order, catalog, "doom_herald", 1)
+	var watcher := FightWatcher.new()
+	order.animator = watcher
+	await order.begin_fight_phase()
+	_ok(order.phase == "over" and order.winner == 0 and order.players[0].hp == 1 \
+		and watcher.attacks.size() == 1 and watcher.attacks[0]["lane"] == 0,
+		"Moat combat resolves and wins before the later lethal road")
+
+	var sacrifice = _curse_game()
+	sacrifice.phase = "curse_complete"
+	sacrifice.players[2].hp = 2
+	sacrifice.players[1].hp = 1
+	var armourdillo = sacrifice._make_card("courageous_armourdillo", 0)
+	armourdillo.temp_atk = 20
+	armourdillo.temp_def = 20
+	sacrifice.players[0].creatures[0] = armourdillo
+	_dark_creature(sacrifice, catalog, "doom_herald", 0)
+	await sacrifice.begin_fight_phase()
+	_ok(sacrifice.phase == "over" and sacrifice.winner == 0 \
+		and sacrifice.players[1].hp <= 0 and sacrifice.players[2].hp <= 0,
+		"Simultaneous lethal damage and a defeat reaction on one lane award heroes the win")
+
+	var last_hit = _curse_game()
+	last_hit.phase = "curse_complete"
+	last_hit.players[0].hp = 20
+	var early = last_hit._make_card("courageous_armourdillo", 0)
+	var last = last_hit._make_card("evil_eye", 1)
+	early.temp_atk = 20
+	early.temp_def = 20
+	last.temp_def = 20
+	last_hit.players[0].creatures[0] = early
+	last_hit.players[1].creatures[0] = last
+	_dark_creature(last_hit, catalog, "doom_herald", 0)
+	await last_hit.begin_fight_phase()
+	_ok(last_hit.dark_lanes[0] == null and last_hit.players[0].hp == 20 \
+		and last_hit.players[2].hp == 99,
+		"Only the last creature to deal damage receives defeat credit")
+
+	var zero_hit = _curse_game()
+	zero_hit.phase = "curse_complete"
+	zero_hit.players[0].hp = 20
+	var real_killer = zero_hit._make_card("courageous_armourdillo", 0)
+	var zero_attacker = zero_hit._make_card("evil_eye", 1)
+	real_killer.temp_atk = 20
+	real_killer.temp_def = 20
+	zero_attacker.temp_atk = -100
+	zero_attacker.temp_def = 20
+	zero_hit.players[0].creatures[0] = real_killer
+	zero_hit.players[1].creatures[0] = zero_attacker
+	_dark_creature(zero_hit, catalog, "doom_herald", 0)
+	await zero_hit.begin_fight_phase()
+	_ok(zero_hit.dark_lanes[0] == null and zero_hit.players[0].hp == 22 \
+		and zero_hit.players[2].hp == 97,
+		"A zero-damage attack does not steal defeat credit")
+
+	for loses_ability in [false, true]:
+		var mutual = _curse_game()
+		mutual.phase = "curse_complete"
+		mutual.players[0].hp = 20
+		var doomed_killer = mutual._make_card("courageous_armourdillo", 0)
+		doomed_killer.temp_atk = 20
+		doomed_killer.lost_abilities = loses_ability
+		mutual.players[0].creatures[0] = doomed_killer
+		doomed_killer.damage = mutual.def_of(0, 0) - 1
+		_dark_creature(mutual, catalog, "doom_herald", 0)
+		await mutual.begin_fight_phase()
+		_ok(mutual.players[0].creatures[0] == null and mutual.dark_lanes[0] == null \
+			and mutual.players[0].hp == (20 if loses_ability else 22) \
+			and mutual.players[2].hp == (99 if loses_ability else 97),
+			"A defeated killer's victory effect respects its abilities at the time of death")
+
+	var frozen = _curse_game()
+	frozen.phase = "curse_complete"
+	frozen.players[2].lands[0]["frozen"] = true
+	_dark_creature(frozen, catalog, "slizerantula", 0)
+	await frozen.begin_fight_phase()
+	_ok(frozen.players[0].hp == 22 and frozen.players[1].hp == 22 \
+		and not frozen.players[2].lands[0]["frozen"],
+		"Frozen dark land reduces attack by three and thaws after fighting")
+	var idle_frozen = _curse_game()
+	idle_frozen.phase = "curse_complete"
+	idle_frozen.players[2].lands[0]["frozen"] = true
+	var idle = _dark_creature(idle_frozen, catalog, "doom_herald", 0)
+	idle.flooped = true
+	idle.exhausted = true
+	await idle_frozen.begin_fight_phase()
+	_ok(idle_frozen.players[2].lands[0]["frozen"] \
+		and idle_frozen.players[0].hp == 25 and idle_frozen.players[1].hp == 25,
+		"A dark land remains frozen when its creature does not fight")
+
+	var cursed = _curse_game()
+	cursed.players[0].hp = 20
+	await DarkCurses.resolve(cursed, "curse_17")
+	cursed.phase = "curse_complete"
+	_dark_creature(cursed, catalog, "doom_herald", 0)
+	await cursed.begin_fight_phase()
+	_ok(cursed.players[0].hp == 20 and cursed.players[1].hp == 19,
+		"Healthy Choice directs doubled dark combat damage to the stronger hero")
+
+	var ward = _curse_game()
+	await DarkCurses.resolve(ward, "curse_17")
+	ward.phase = "curse_complete"
+	_dark_creature(ward, catalog, "doom_herald", 0)
+	var warded = ward._make_card("evil_eye", 0)
+	warded.exhausted = true
+	warded.flooped = true
+	warded.flags["ward"] = 2
+	warded.temp_def = 20
+	ward.players[0].creatures[0] = warded
+	await ward.begin_fight_phase()
+	_ok(warded.damage == 4 and ward.tokens(warded, "ward") == 0 \
+		and ward.players[1].hp == 25,
+		"Doubled dark combat damage is applied before a hero creature's ward")
+
+	var taken = _curse_game()
+	await DarkCurses.resolve(taken, "curse_17")
+	taken.phase = "curse_complete"
+	var ordinary_dark = taken._make_card("evil_eye", 2)
+	taken.dark_lanes[0] = ordinary_dark
+	var ordinary_attack: int = taken.atk_of(2, 0)
+	await taken.begin_fight_phase()
+	_ok(taken.players[0].hp == 25 - ordinary_attack * 2 and taken.players[1].hp == 25,
+		"A regular creature controlled on a dark land obeys dark damage curses")
+
+	var tied = _curse_game()
+	await DarkCurses.resolve(tied, "curse_05")
+	tied.phase = "curse_complete"
+	_dark_creature(tied, catalog, "doom_herald", 0)
+	var choice := Scripted.new()
+	choice.answer = "Игрок 2: " + tied.players[1].name
+	tied.chooser = choice
+	await tied.begin_fight_phase()
+	_ok(tied.players[0].hp == 25 and tied.players[1].hp == 22 and choice.asked.size() == 1,
+		"A tied dark combat attack chooses its single target once")
+
+	var weak_reaction = _curse_game()
+	weak_reaction.players[0].hp = 20
+	await DarkCurses.resolve(weak_reaction, "curse_05")
+	weak_reaction.phase = "curse_complete"
+	_dark_creature(weak_reaction, catalog, "doom_herald", 0)
+	var lamb = weak_reaction._make_card("lambpire_fanged_fluff", 1)
+	lamb.exhausted = true
+	lamb.flooped = true
+	lamb.damage = 1
+	weak_reaction.players[1].creatures[0] = lamb
+	await weak_reaction.begin_fight_phase()
+	_ok(weak_reaction.players[0].hp == 17 and lamb.damage == 0,
+		"Finish the Weak prevents damage, not fighting reactions, against the stronger hero")
+
+	var pirate = _curse_game()
+	pirate.phase = "curse_complete"
+	pirate.players[0].hp = 15
+	_dark_creature(pirate, catalog, "port_rat_pirate", 0)
+	await pirate.begin_fight_phase()
+	_ok(pirate.players[0].hp == 15 and pirate.players[1].hp == 14,
+		"Port Rat Pirate damages only the hero with more HP")
+
+	var opposed = _curse_game()
+	opposed.players[0].hp = 15
+	await DarkCurses.resolve(opposed, "curse_05")
+	opposed.phase = "curse_complete"
+	_dark_creature(opposed, catalog, "port_rat_pirate", 0)
+	var pirate_defender = opposed._make_card("lambpire_fanged_fluff", 1)
+	pirate_defender.exhausted = true
+	pirate_defender.flooped = true
+	pirate_defender.damage = 1
+	opposed.players[1].creatures[0] = pirate_defender
+	await opposed.begin_fight_phase()
+	_ok(opposed.players[0].hp == 15 and opposed.players[1].hp == 25 and pirate_defender.damage == 0,
+		"Conflicting damage restrictions prevent damage but not fighting reactions")
+
+	var chameleon = _curse_game()
+	chameleon.phase = "curse_complete"
+	_dark_creature(chameleon, catalog, "chameleon_temptress", 3)
+	await chameleon.begin_fight_phase()
+	var shielded_hp: Array = [chameleon.players[0].hp, chameleon.players[1].hp]
+	chameleon.players[2].lands[3]["flipped"] = true
+	chameleon.phase = "curse_complete"
+	await chameleon.begin_fight_phase()
+	_ok(shielded_hp == [25, 25] and chameleon.players[0].hp == 17 \
+		and chameleon.players[1].hp == 17,
+		"Chameleon cannot deal damage on the face-up portal but can on the facedown portal")
+
+	var horror = _curse_game()
+	horror.players[2].hp = 20
+	await DarkCurses.resolve(horror, "curse_01")
+	horror.phase = "curse_complete"
+	_dark_creature(horror, catalog, "slizerantula", 0)
+	var doomed = horror._make_card("evil_eye", 0)
+	doomed.exhausted = true
+	doomed.flooped = true
+	horror.players[0].creatures[0] = doomed
+	var defense: int = horror.def_of(0, 0)
+	var hand_before: int = horror.players[0].hand.size()
+	await horror.begin_fight_phase()
+	_ok(horror.players[0].creatures[0] == null \
+		and horror.players[0].hp == 25 - maxi(0, 9 - defense) \
+		and horror.players[0].hand.size() == hand_before - 1 and horror.players[1].hp == 16,
+		"Slizerantula defeat and Aura of Horror excess trigger during actual combat")
+
+	var hydra_game = _curse_game()
+	hydra_game.phase = "curse_complete"
+	_dark_creature(hydra_game, catalog, "gur_equation", 1)
+	var near = hydra_game._make_card("evil_eye", 0)
+	var far = hydra_game._make_card("evil_eye", 1)
+	near.flooped = true
+	near.exhausted = true
+	near.temp_def = 20
+	far.flooped = true
+	far.exhausted = true
+	far.temp_def = 20
+	hydra_game.players[0].creatures[1] = near
+	hydra_game.players[1].creatures[2] = far
+	await hydra_game.begin_fight_phase()
+	_ok(hydra_game.players[0].hp == 24 and hydra_game.players[1].hp == 23 \
+		and near.damage == 2 and far.damage == 1,
+		"Hydra damages both heroes and all their creatures before normal combat")
+
+
+func _test_round_cleanup() -> void:
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/darklands.json"))
+	var game = _game()
+	game.configure_overlord(catalog, "captain_ratbeard", "novices")
+	game.phase = "fight_complete"
+	game.turn_number = 1
+	game.dark_held_curses = ["curse_04"]
+	game.dark_attack_curses = ["curse_07"]
+	game.dark_damage_curses = ["curse_05"]
+	game.dark_ward_curses = ["curse_09"]
+	game.players[2].lands[2]["frozen"] = true
+	game.players[1].next_actions = 1
+	var creatures := []
+	for side in game.HEROES:
+		var creature = game._make_card("dualcast_adept", side)
+		creature.temp_atk = 3
+		creature.flags["ward"] = 2
+		creature.lost_abilities = false
+		game.players[side].creatures[side] = creature
+		game.players[side].turn["played_lands"] = ["corn", "swamp"]
+		game.players[side].actions = 1
+		creatures.append(creature)
+	var before := [game.players[0].hand.size(), game.players[1].hand.size()]
+	var finished: bool = await game.finish_dark_round()
+	_ok(finished and game.phase == "round_end" \
+		and game.players[0].hand.size() == before[0] + 1 \
+		and game.players[1].hand.size() == before[1] + 1,
+		"Both heroes resolve their end-of-turn abilities before round cleanup")
+	_ok(creatures[0].temp_atk == 0 and creatures[1].temp_atk == 0 \
+		and game.tokens(creatures[0], "ward") == 0 and game.tokens(creatures[1], "ward") == 0 \
+		and game.dark_attack_curses.is_empty() and game.dark_damage_curses.is_empty() \
+		and game.dark_ward_curses.is_empty() and game.dark_held_curses == ["curse_04"] \
+		and game.players[0].actions == 0 and game.players[1].actions == 0 \
+		and game.players[1].next_actions == 1 and game.players[2].lands[2]["frozen"],
+		"Round cleanup expires temporary bonuses without removing future effects or unused frost")
+	await game.begin_invasion()
+	_ok(game.phase == "main" and game.turn_number == 2 and game.players[1].actions == 3 \
+		and game.dark_held_curses == ["curse_04"] and game.dark_lanes[3] != null,
+		"The next invasion after cleanup starts a new joint planning round")
+
+	var lethal = _game()
+	lethal.configure_overlord(catalog, "captain_ratbeard", "novices")
+	lethal.phase = "fight_complete"
+	lethal.turn_number = 1
+	lethal.players[2].hp = 2
+	var first = lethal._make_card("dualcast_adept", 0)
+	var second = lethal._make_card("dualcast_adept", 0)
+	first.flags["phoenix_form"] = 1
+	second.flags["phoenix_form"] = 1
+	lethal.players[0].creatures[0] = first
+	lethal.players[0].creatures[1] = second
+	lethal.players[0].buildings[0] = lethal._make_card("creepy_crypt", 0)
+	var ally = lethal._make_card("dualcast_adept", 1)
+	lethal.players[1].creatures[0] = ally
+	lethal.players[1].turn["played_lands"] = ["corn", "swamp"]
+	var ally_hand: int = lethal.players[1].hand.size()
+	await lethal.finish_dark_round()
+	_ok(lethal.phase == "over" and lethal.winner == 0 \
+		and lethal.players[0].creatures[1] == second \
+		and lethal.players[1].hand.size() == ally_hand,
+		"A lethal end-of-turn effect stops remaining cleanup and the next hero's effects")
+
+	var breach = _game()
+	breach.configure_overlord(catalog, "captain_ratbeard", "novices")
+	breach.phase = "fight_complete"
+	breach.turn_number = 1
+	breach.dark_lanes[0] = breach._make_card("evil_eye", 2)
+	breach.dark_barriers.clear()
+	await breach.finish_dark_round()
+	var army_size: int = breach.players[2].deck.size()
+	await breach.begin_invasion()
+	_ok(breach.phase == "over" and breach.winner == 2 and breach.turn_number == 1 \
+		and breach.players[2].deck.size() == army_size and breach.dark_lanes[3] == null,
+		"A lethal breach during the next invasion stops summoning and planning")
+
+
+func _test_planning_confirmation() -> void:
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/darklands.json"))
+	var game = _game()
+	game.configure_overlord(catalog, "captain_ratbeard", "novices")
+	game.phase = "invasion"
+	await game.begin_planning()
+	game.dark_curses = ["curse_01", "curse_01"]
+	var incoming = _dark_creature(game, catalog, "fallen_rat", 0)
+	game.dark_lanes[0] = null
+	game.players[2].deck = [incoming]
+	game.journal = []
+	var point = game.undo_point(0)
+	await game.run_command(0, {"cmd": "end_turn"})
+	var ready_clone = game.clone()
+	_ok(game.phase == "main" and game.dark_planning_ready == [true, false] \
+		and ready_clone.dark_planning_ready == [true, false] \
+		and game.legal_commands(0) == [{"cmd": "cancel_ready"}, {"cmd": "select_hero", "player": 1}] \
+		and game.undo_clean(point),
+		"One hero can confirm planning without starting curses, and readiness can be undone")
+	game.undo_to(point)
+	_ok(game.dark_planning_ready == [false, false] and game.journal.is_empty(),
+		"Undo restores readiness and its journal")
+	var replay = game.clone()
+	await game.run_command(0, {"cmd": "end_turn"})
+	await game.run_command(0, {"cmd": "cancel_ready"})
+	_ok(game.dark_planning_ready == [false, false] and game.legal_commands(0).has({"cmd": "draw"}),
+		"A hero can cancel readiness and continue planning")
+	await game.run_command(0, {"cmd": "end_turn"})
+	await game.run_command(0, {"cmd": "select_hero", "player": 1})
+	_ok(game.turn_player == 1 and game.dark_planning_ready == [true, false] \
+		and not game.legal_commands(1).has({"cmd": "begin_attack"}),
+		"The other hero can keep planning while ordinary battle commands stay unavailable")
+	await game.run_command(1, {"cmd": "end_turn"})
+	_ok(game.phase == "main" and game.turn_number == 2 \
+		and game.dark_planning_ready == [false, false] and game.dark_curse_discard == ["curse_01"] \
+		and game.dark_lanes[3] == incoming,
+		"Both confirmations advance curse, fight, cleanup and the next invasion")
+	await game.run_command(0, {"cmd": "end_turn"})
+	await game.run_command(0, {"cmd": "select_hero", "player": 1})
+	await game.run_command(1, {"cmd": "end_turn"})
+	_ok(game.phase == "main" and game.turn_number == 3 \
+		and game.dark_curse_discard == ["curse_01", "curse_01"] \
+		and game.dark_lanes[2] == incoming and game.dark_planning_ready == [false, false],
+		"Two complete rounds advance and reset readiness independently")
+	for step: Dictionary in game.journal:
+		await Replay.apply(replay, step)
+	_ok(replay.state_hash() == game.state_hash(),
+		"Readiness, cancellation, actor changes and round transition replay deterministically")
 
 
 func _test_curse_effects() -> void:

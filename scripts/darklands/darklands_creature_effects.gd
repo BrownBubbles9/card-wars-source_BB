@@ -72,7 +72,7 @@ static func enter_play(game, creature, lane: int) -> void:
 		"slime_beetle":
 			var damage: int = game.players[0].hand.size() + game.players[1].hand.size()
 			await game.damage_creature(game.OVERLORD, lane, damage,
-				{"kind": "effect", "p": game.OVERLORD})
+				{"kind": "effect", "p": game.OVERLORD, "card": creature})
 			await game._check_state()
 		"slizakula":
 			if game.dark_lanes[ROAD] == null:

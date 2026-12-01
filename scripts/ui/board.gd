@@ -851,6 +851,10 @@ func _building_slot() -> Vector2:
 	return T_BUILDING_SLOT if teams else BUILDING_SLOT
 
 
+func _show_building_zone() -> bool:
+	return true
+
+
 func _pile_scale() -> float:
 	return T_S_PILE if teams else S_PILE
 
@@ -4732,7 +4736,8 @@ func _draw_decor() -> void:
 		for lane in LANES:
 			var rot := _card_rot(side, lane)
 			_draw_shape(_shape(creature_pos(side, lane), _creature_slot(), rot), Color.WHITE, true, 2.0, _slot_box)
-			_draw_shape(_shape(building_pos(side, lane), _building_slot(), rot), Color.WHITE, true, 2.0, _slot_box)
+			if _show_building_zone():
+				_draw_shape(_shape(building_pos(side, lane), _building_slot(), rot), Color.WHITE, true, 2.0, _slot_box)
 	for spot: Dictionary in tutorial_land_targets:
 		var sh := _land_shape(int(spot["p"]), int(spot["lane"]))
 		_draw_shape(sh, Color(1.0, 0.84, 0.25, 0.22))

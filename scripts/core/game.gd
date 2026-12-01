@@ -1992,6 +1992,23 @@ func _end_turn(p: int) -> void:
 		await train.turn_end(p)
 		if phase == "over":
 			return
+	await _end_turn_effects(p)
+	if phase == "over":
+		return
+	await _end_turn_cleanup(p)
+	if phase == "over":
+		return
+	await _log("%s завершает ход." % players[p].name)
+	turn_player = next_seat(p)
+	turn_number += 1
+	if fast_mode:
+		await _start_turn(turn_player)
+	else:
+		phase = "handoff"
+		await _emit({"type": "phase", "phase": phase})
+
+
+func _end_turn_effects(p: int) -> void:
 	await _trigger_own(p, "end_")
 	if phase == "over":
 		return
@@ -2004,14 +2021,20 @@ func _end_turn(p: int) -> void:
 				await _leave_play(x, w["p"], w["lane"], "creature", "remove", "removed")
 			elif w["zone"] == "building":
 				await destroy_building(w["p"], w["lane"], w["kind"])
+				if phase == "over":
+					return
 				await remove_from_game(x)
 			elif w["zone"] == "discard":
 				await remove_from_game(x)
+			if phase == "over":
+				return
 	# Облик феникса: the creatures it brought back are destroyed at the end of the turn.
 	for lane in LANES:
 		var fc: CardInst = players[p].creatures[lane]
 		if fc != null and int(fc.flags.get("phoenix_form", -1)) == turn_number:
 			await destroy_creature(p, lane)
+			if phase == "over":
+				return
 	await _check_state()
 	if phase == "over":
 		return
@@ -2022,19 +2045,10 @@ func _end_turn(p: int) -> void:
 		for h: CardInst in players[p].hand.duplicate():
 			if keep == null or h.uid != int(keep):
 				await discard_card(p, h)
+				if phase == "over":
+					return
 	if train.active:
 		await train.item_turn_end(p)
-	await _end_turn_cleanup(p)
-	if phase == "over":
-		return
-	await _log("%s завершает ход." % players[p].name)
-	turn_player = next_seat(p)
-	turn_number += 1
-	if fast_mode:
-		await _start_turn(turn_player)
-	else:
-		phase = "handoff"
-		await _emit({"type": "phase", "phase": phase})
 
 
 ## Called once the next player has taken the seat.
@@ -2746,6 +2760,8 @@ func _die(side: int, lane: int) -> void:
 			if int(killer.flags.get("ragepop", -1)) == turn_number and phase != "over":
 				await _log("Тотем ярости: %s берёт карту." % players[kw["p"]].name)
 				await _draw(kw["p"])
+		else:
+			await mode_absent_creature_defeated(killer, c, side, lane, excess_damage)
 		await run_hook("slain_" + c.ab(), [c, side, lane, killer])
 	if train.active:
 		await train.died(side)
@@ -2760,6 +2776,11 @@ func _die(side: int, lane: int) -> void:
 
 
 func mode_creature_defeated(_killer: CardInst, _killer_side: int, _victim: CardInst,
+		_victim_side: int, _lane: int, _excess_damage: int) -> void:
+	pass
+
+
+func mode_absent_creature_defeated(_killer: CardInst, _victim: CardInst,
 		_victim_side: int, _lane: int, _excess_damage: int) -> void:
 	pass
 
