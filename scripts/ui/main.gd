@@ -56,6 +56,10 @@ const RUN_COLOR := Color(0.86, 0.32, 0.62)
 const MODE_NAMES := {"hotseat": "на одном устройстве", "ai": "против ИИ", "aivsai": "ИИ против ИИ", "net": "по сети",
 	"teams": "2 на 2", "teams_net": "2 на 2 по сети", "three": "на троих", "three_net": "на троих по сети"}
 const SETTINGS_PATH := "user://settings.cfg"
+const TUTORIAL_PREP_BATTLES := {
+	1: {"opponent": "gunter", "level": "easy"},
+	2: {"opponent": "pb", "level": "medium"},
+}
 ## Buttons that close a window or go back a screen: Escape and the phone's Back press them.
 const BACK_TEXTS := ["Назад", "Закрыть", "Готово", "Позже", "Понятно", "Хорошо", "Back", "뒤로"]
 const GAME_VERSION := "альфа 0.3.3"
@@ -140,6 +144,8 @@ var _ai_levels := [AILevels.DEFAULT, AILevels.DEFAULT]   # per seat (vs AI: seat
 var _active_ai_level := AILevels.DEFAULT
 var _tutorial_exam_active := false
 var _tutorial_exam_picks: Array = []
+var _tutorial_prep_stage := 0
+var _tutorial_prep_battle_active := 0
 # 2 на 2 at this PC: the picks of the four seats, which of them the AI plays and at what level.
 var _teams_heroes: Array = ["finn", "jake", "bmo", "marceline"]
 var _teams_ai := [false, true, true, true]
@@ -219,6 +225,7 @@ func _ready() -> void:
 	my_hero = _load_setting("game", "hero", "finn")
 	if not CardDB.valid_loadout(my_hero):
 		my_hero = "finn"
+	_tutorial_prep_stage = clampi(int(_load_setting("tutorial", "prep_battle_stage", 0)), 0, 2)
 	for i in 2:
 		_ai_levels[i] = AILevels.level(str(_load_setting("ai", "level_%d" % i, AILevels.DEFAULT)))["id"]
 	for i in 4:
@@ -696,7 +703,14 @@ func show_tutorial_menu() -> void:
 		_close_overlay(root)
 		show_tutorial_language_menu(false, true))
 	v.add_child(advanced)
+	var prep := WoodUI.button("Подготовительные бои (%d/2)" % _tutorial_prep_stage,
+		WoodUI.ORANGE, 24 if phone_layout else 28, button_size)
+	prep.pressed.connect(func():
+		_close_overlay(root)
+		show_tutorial_prep_menu())
+	v.add_child(prep)
 	var exam := WoodUI.button("Экзамен", WoodUI.GOLD, font_size, button_size)
+	exam.disabled = _tutorial_prep_stage < 2
 	exam.pressed.connect(func():
 		_close_overlay(root)
 		show_tutorial_exam())
@@ -714,7 +728,57 @@ func show_tutorial_menu() -> void:
 	_pop_in(v)
 
 
+func show_tutorial_prep_menu() -> void:
+	if _overlay_open:
+		return
+	var description := "Перед выпускным испытанием пройди два боя на стандартной колоде Финна.\n\n" \
+		+ "Сначала победи Гантера на лёгкой сложности. Затем одолей Бубльгум на средней. " \
+		+ "Экзамен откроется после обеих побед.\n\n" \
+		+ "Пройдено боёв: %d из 2." % _tutorial_prep_stage
+	var root := _message_overlay("Подготовительные бои", description)
+	var text := root.get_meta("text") as Label
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 620.0 if phone_layout else 820.0
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	root.get_meta("box").add_child(actions)
+	var first := WoodUI.button("1-й бой: Гантер — лёгкий", WoodUI.GO, 24,
+		Vector2(520, Phone.TOUCH if phone_layout else 62))
+	first.pressed.connect(func():
+		_close_overlay(root)
+		_start_tutorial_prep_battle(1))
+	actions.add_child(first)
+	var second := WoodUI.button("2-й бой: Бубльгум — средний", WoodUI.GO, 24,
+		Vector2(520, Phone.TOUCH if phone_layout else 62))
+	second.disabled = _tutorial_prep_stage < 1
+	second.pressed.connect(func():
+		_close_overlay(root)
+		_start_tutorial_prep_battle(2))
+	actions.add_child(second)
+	var back := WoodUI.button("Назад к обучению", WoodUI.BACK, 24,
+		Vector2(360, Phone.TOUCH if phone_layout else 56))
+	back.pressed.connect(func():
+		_close_overlay(root)
+		show_tutorial_menu())
+	actions.add_child(back)
+
+
+func _start_tutorial_prep_battle(battle: int) -> void:
+	if not TUTORIAL_PREP_BATTLES.has(battle):
+		push_error("Unknown tutorial preparation battle: %d" % battle)
+		return
+	if battle == 2 and _tutorial_prep_stage < 1:
+		push_error("Tutorial preparation battle 2 is locked until battle 1 is won.")
+		return
+	var spec: Dictionary = TUTORIAL_PREP_BATTLES[battle]
+	await start_ai_game(["finn", spec["opponent"]], spec["level"], false, battle)
+
+
 func show_tutorial_exam() -> void:
+	if _tutorial_prep_stage < 2:
+		if not _overlay_open:
+			show_tutorial_prep_menu()
+		return
 	if _overlay_open:
 		return
 	var description := "Карточные войны — колодостроительная игра: победа начинается ещё до первого хода. " \
@@ -746,6 +810,9 @@ func show_tutorial_exam() -> void:
 
 
 func _start_tutorial_exam(deck_code: String, hero_card: String) -> void:
+	if _tutorial_prep_stage < 2:
+		_show_tutorial_exam_error("Сначала пройди оба подготовительных боя на стандартной колоде Финна.")
+		return
 	if not deck_code.begins_with(CardDB.CUSTOM_PREFIX):
 		_show_tutorial_exam_error("К экзамену допускается только колода, собранная в конструкторе.")
 		return
@@ -1594,7 +1661,8 @@ func _on_handoff() -> void:
 
 # ================================================================ vs AI game
 
-func start_ai_game(heroes: Array = [], level_override := "", tutorial_exam := false) -> void:
+func start_ai_game(heroes: Array = [], level_override := "", tutorial_exam := false,
+		tutorial_prep_battle := 0) -> void:
 	if heroes.is_empty():
 		heroes = _last_heroes.duplicate()
 		for i in 2:
@@ -1617,6 +1685,7 @@ func start_ai_game(heroes: Array = [], level_override := "", tutorial_exam := fa
 	_active_ai_level = ai_level
 	_tutorial_exam_active = tutorial_exam
 	_tutorial_exam_picks = heroes.duplicate() if tutorial_exam else []
+	_tutorial_prep_battle_active = tutorial_prep_battle
 	var agent = AILevels.agent(ai_level, heroes[1])
 	game = Game.new()
 	var my_game = game
@@ -1968,6 +2037,9 @@ func _on_game_over(winner: int, note := "") -> void:
 		won = board.humans.is_empty() or board.humans.has(winner)
 	if won:
 		_confetti(root)
+	if _tutorial_prep_battle_active > 0 and won:
+		_tutorial_prep_stage = maxi(_tutorial_prep_stage, _tutorial_prep_battle_active)
+		_save_setting("tutorial", "prep_battle_stage", _tutorial_prep_stage)
 	var center := FitCenter.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
@@ -2018,6 +2090,13 @@ func _on_game_over(winner: int, note := "") -> void:
 		t.text = "ЭКЗАМЕН СДАН" if won else "ЭКЗАМЕН НЕ СДАН"
 		line = "Ты %s Джейка на сложности «Невозможный»." % (
 			"победил" if won else "пока не одолел")
+	if _tutorial_prep_battle_active > 0:
+		var prep_spec: Dictionary = TUTORIAL_PREP_BATTLES[_tutorial_prep_battle_active]
+		var prep_opponent: String = CardDB.hero(prep_spec["opponent"])["name"]
+		var prep_level: String = AILevels.level(prep_spec["level"])["name"]
+		t.text = "БОЙ ПРОЙДЕН" if won else "БОЙ НЕ ПРОЙДЕН"
+		line = "Стандартная колода Финна против %s · сложность «%s»." % [
+			prep_opponent, prep_level]
 	var s := WoodUI.label(line, 24 if phone_layout else 30, UI.hero_color(ps.hero), 8)
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if phone_layout:
@@ -2060,6 +2139,38 @@ func _on_game_over(winner: int, note := "") -> void:
 			show_tutorial_language_menu(false, true))
 		save.visible = false
 		menu.pressed.connect(func():
+			_close_overlay(root)
+			_game_over_root = null
+			_end_game()
+			show_title())
+		_pop_in(v)
+		return
+	if _tutorial_prep_battle_active > 0:
+		var prep_battle := _tutorial_prep_battle_active
+		again.text = ("К бою с Бубльгум" if prep_battle == 1 else "К экзамену") if won \
+			else "Повторить бой"
+		again.pressed.connect(func():
+			auto_ref["active"] = false
+			_close_overlay(root)
+			_game_over_root = null
+			_end_game()
+			if won:
+				if prep_battle == 1:
+					_start_tutorial_prep_battle(2)
+				else:
+					show_tutorial_exam()
+			else:
+				_start_tutorial_prep_battle(prep_battle))
+		other.text = "Подготовительные бои"
+		other.pressed.connect(func():
+			auto_ref["active"] = false
+			_close_overlay(root)
+			_game_over_root = null
+			_end_game()
+			show_tutorial_prep_menu())
+		save.visible = false
+		menu.pressed.connect(func():
+			auto_ref["active"] = false
 			_close_overlay(root)
 			_game_over_root = null
 			_end_game()
@@ -2202,6 +2313,7 @@ func _end_game() -> void:
 	_ai_vs_ai_mode = false
 	_tutorial_exam_active = false
 	_tutorial_exam_picks.clear()
+	_tutorial_prep_battle_active = 0
 	_replay = null
 
 

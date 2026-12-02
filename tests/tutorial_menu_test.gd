@@ -77,19 +77,57 @@ func _check_menu() -> void:
 		main.show_title()
 		await process_frame
 		tutorial = _button("Обучение")
+		main._tutorial_prep_stage = 0
 		tutorial.pressed.emit()
 		await process_frame
 		_check(_button("Базовое обучение") != null, "tutorial submenu has Basic Tutorial")
 		var advanced := _button("Продвинутое обучение")
 		_check(advanced != null and not advanced.disabled, "advanced tutorial is available")
+		var prep := _button("Подготовительные бои (0/2)")
+		_check(prep != null and not prep.disabled, "first preparatory battle is available")
 		var exam := _button("Экзамен")
-		_check(exam != null and not exam.disabled, "deck-building exam follows advanced tutorial")
+		_check(exam != null and exam.disabled, "the exam stays locked until both preparatory wins")
 		var trainer := _button("Тренажёр")
 		_check(trainer != null and trainer.disabled, "trainer is disabled")
 		_check(_button("Правила") != null and _button("Управление") == null,
 				"tutorial submenu contains rules but not controls")
 		await _check_rules()
+		prep = _button("Подготовительные бои (0/2)")
+		if prep != null:
+			prep.pressed.emit()
+			await process_frame
+			var prep_text: Label
+			for label: Label in main.find_children("*", "Label", true, false):
+				if label.text.contains("стандартной колоде Финна"):
+					prep_text = label
+					break
+			_check(prep_text != null and prep_text.text.contains("Гантера")
+				and prep_text.text.contains("Бубльгум"),
+				"preparatory briefing explains the standard Finn deck and both opponents")
+			var prep_first := _button("1-й бой: Гантер — лёгкий")
+			var prep_second := _button("2-й бой: Бубльгум — средний")
+			_check(prep_first != null and not prep_first.disabled,
+				"the easy Gunter battle is available first")
+			_check(prep_second != null and prep_second.disabled,
+				"the medium Bubblegum battle unlocks after Gunter")
+			_check(main.TUTORIAL_PREP_BATTLES[1]["opponent"] == "gunter"
+				and main.TUTORIAL_PREP_BATTLES[1]["level"] == "easy"
+				and main.TUTORIAL_PREP_BATTLES[2]["opponent"] == "pb"
+				and main.TUTORIAL_PREP_BATTLES[2]["level"] == "medium",
+				"preparatory fights use the requested opponents and difficulties")
+			var prep_back := _button("Назад к обучению")
+			if prep_back != null:
+				prep_back.pressed.emit()
+				await create_timer(0.25).timeout
+		var menu_back := _button("Назад")
+		if menu_back != null:
+			menu_back.pressed.emit()
+			await create_timer(0.25).timeout
+		main._tutorial_prep_stage = 2
+		main.show_tutorial_menu()
+		await process_frame
 		exam = _button("Экзамен")
+		_check(exam != null and not exam.disabled, "both prep wins unlock the deck-building exam")
 		if exam != null:
 			exam.pressed.emit()
 			await process_frame
