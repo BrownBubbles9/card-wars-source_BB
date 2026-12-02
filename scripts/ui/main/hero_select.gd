@@ -708,11 +708,12 @@ func _legal_pick(pick: String) -> String:
 ## set) the finished deck goes into the slot; from the title it is only saved.
 ## hero: the hero card the deck is built for. on_pick takes the deck's pick code, and the
 ## hero card chosen in the builder too when it takes two arguments.
-func show_deck_builder(start_code: String, on_pick := Callable(), note := "", hero := "") -> void:
+func show_deck_builder(start_code: String, on_pick := Callable(), note := "", hero := "",
+		pick_button_text := "В колоду") -> void:
 	var root := m._overlay_root(Color(0.03, 0.02, 0.07, 0.95))
 	var builder := DeckBuilder.new()
 	root.add_child(builder)
-	builder.setup(start_code, on_pick.is_valid(), note, hero)
+	builder.setup(start_code, on_pick.is_valid(), note, hero, pick_button_text)
 	m._fill_screen(root, builder)
 	builder.closed.connect(func(): m._close_overlay(root))
 	builder.sandbox_wanted.connect(func(deck_name: String, lands: Array, deck: Dictionary, hero: String):

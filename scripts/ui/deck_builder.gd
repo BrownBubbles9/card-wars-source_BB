@@ -80,6 +80,7 @@ var _search: LineEdit
 var _name_edit: LineEdit
 var _title_tag: Control
 var _use_btn: Button
+var _pick_button_text := "В колоду"
 var _toast: PanelContainer
 var _status: Label
 var _toast_tween: Tween
@@ -131,10 +132,11 @@ var _hero_loading: Dictionary = {}      # path -> [hero card id, full]
 var _hero_rects: Array = []             # TextureRects waiting for a hero picture
 
 
-## start_code: a pick code to edit ("" for a new deck). pickable: show "В колоду".
+## start_code: a pick code to edit ("" for a new deck). pickable: show the submit button.
 ## note: a first status line. hero: the hero card to build for ("" the one saved with the deck).
-func setup(start_code: String, pickable: bool, note := "", hero := "") -> void:
+func setup(start_code: String, pickable: bool, note := "", hero := "", pick_button_text := "В колоду") -> void:
 	_pickable = pickable
+	_pick_button_text = pick_button_text
 	_order = CardDB.land_types() + [RAINBOW]
 	_costs.resize(COST_BARS)
 	_costs.fill(0)
@@ -255,7 +257,7 @@ func _header() -> Control:
 	try.pressed.connect(func(): sandbox_wanted.emit(_current_name(), _lands.duplicate(), _deck.duplicate(), _hero))
 	top.add_child(try)
 	if _pickable:
-		_use_btn = WoodUI.button("В колоду", WoodUI.ORANGE, 26, Vector2(180, 58))
+		_use_btn = WoodUI.button(_pick_button_text, WoodUI.ORANGE, 26, Vector2(180, 58))
 		_use_btn.pressed.connect(_on_use)
 		top.add_child(_use_btn)
 	return top

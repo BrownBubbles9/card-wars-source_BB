@@ -137,6 +137,9 @@ var _ai_vs_ai_mode := false
 var _ai_random := [false, false]     # re-roll these seats on "next game"
 var _ai_series := [0, 0]             # AI-vs-AI wins per seat since the heroes were chosen
 var _ai_levels := [AILevels.DEFAULT, AILevels.DEFAULT]   # per seat (vs AI: seat 1), ai_levels.gd ids
+var _active_ai_level := AILevels.DEFAULT
+var _tutorial_exam_active := false
+var _tutorial_exam_picks: Array = []
 # 2 на 2 at this PC: the picks of the four seats, which of them the AI plays and at what level.
 var _teams_heroes: Array = ["finn", "jake", "bmo", "marceline"]
 var _teams_ai := [false, true, true, true]
@@ -693,6 +696,11 @@ func show_tutorial_menu() -> void:
 		_close_overlay(root)
 		show_tutorial_language_menu(false, true))
 	v.add_child(advanced)
+	var exam := WoodUI.button("Экзамен", WoodUI.GOLD, font_size, button_size)
+	exam.pressed.connect(func():
+		_close_overlay(root)
+		show_tutorial_exam())
+	v.add_child(exam)
 	var trainer := WoodUI.button("Тренажёр", UI.ORANGE, font_size, button_size)
 	trainer.disabled = true
 	v.add_child(trainer)
@@ -704,6 +712,64 @@ func show_tutorial_menu() -> void:
 	if not phone_layout:
 		v.add_child(back)
 	_pop_in(v)
+
+
+func show_tutorial_exam() -> void:
+	if _overlay_open:
+		return
+	var description := "Карточные войны — колодостроительная игра: победа начинается ещё до первого хода. " \
+		+ "Выбери земли, собери карты в цельную стратегию — и только потом проверь её в бою.\n\n" \
+		+ "Для выпускного испытания создай собственную легальную колоду в Конструкторе колод. " \
+		+ "Готовые колоды героев не подойдут. Затем одолей Джейка и его колоду на предельной " \
+		+ "сложности «Невозможный».\n\n" \
+		+ "Продумай каждый выбор: сейчас твой замысел встретится с самым серьёзным испытанием."
+	var root := _message_overlay("Экзамен колодостроителя", description)
+	var text := root.get_meta("text") as Label
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 620.0 if phone_layout else 820.0
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	root.get_meta("box").add_child(actions)
+	var build := WoodUI.button("Собрать экзаменационную колоду", WoodUI.GO, 26,
+		Vector2(520, Phone.TOUCH if phone_layout else 62))
+	build.pressed.connect(func():
+		_close_overlay(root)
+		show_deck_builder("", Callable(self, "_start_tutorial_exam"),
+			"Собери колоду здесь — только она будет допущена к экзамену.", "", "К бою"))
+	actions.add_child(build)
+	var back := WoodUI.button("Назад к обучению", WoodUI.BACK, 24,
+		Vector2(360, Phone.TOUCH if phone_layout else 56))
+	back.pressed.connect(func():
+		_close_overlay(root)
+		show_tutorial_menu())
+	actions.add_child(back)
+
+
+func _start_tutorial_exam(deck_code: String, hero_card: String) -> void:
+	if not deck_code.begins_with(CardDB.CUSTOM_PREFIX):
+		_show_tutorial_exam_error("К экзамену допускается только колода, собранная в конструкторе.")
+		return
+	var deck := CardDB.parse_custom(deck_code)
+	if deck.is_empty() or not CardDB.deck_errors(deck.get("lands", []),
+			deck.get("deck", {})).is_empty():
+		_show_tutorial_exam_error("Колода не прошла проверку правил. Вернись в конструктор и исправь её.")
+		return
+	var pick := CardDB.pick_of(deck_code, hero_card)
+	if not CardDB.valid_loadout(pick):
+		_show_tutorial_exam_error("Не удалось проверить колоду и выбранную карту героя.")
+		return
+	await start_ai_game([pick, "jake"], "impossible", true)
+
+
+func _show_tutorial_exam_error(message: String) -> void:
+	push_error("Tutorial exam: " + message)
+	var root := _message_overlay("Колода не допущена к экзамену", message)
+	var back := WoodUI.button("Вернуться к экзамену", WoodUI.BACK, 24,
+		Vector2(360, Phone.TOUCH if phone_layout else 56))
+	back.pressed.connect(func():
+		_close_overlay(root)
+		show_tutorial_exam())
+	root.get_meta("box").add_child(back)
 
 
 func show_tutorial_language_menu(for_rules := false, for_advanced := false) -> void:
@@ -1401,8 +1467,9 @@ func _random_hero() -> String:
 	return hero_select._random_hero()
 
 
-func show_deck_builder(start_code: String, on_pick := Callable(), note := "", hero := "") -> void:
-	hero_select.show_deck_builder(start_code, on_pick, note, hero)
+func show_deck_builder(start_code: String, on_pick := Callable(), note := "", hero := "",
+		pick_button_text := "В колоду") -> void:
+	hero_select.show_deck_builder(start_code, on_pick, note, hero, pick_button_text)
 
 
 func _land_row(id: String, size: int) -> HBoxContainer:
@@ -1527,21 +1594,30 @@ func _on_handoff() -> void:
 
 # ================================================================ vs AI game
 
-func start_ai_game(heroes: Array = []) -> void:
+func start_ai_game(heroes: Array = [], level_override := "", tutorial_exam := false) -> void:
 	if heroes.is_empty():
 		heroes = _last_heroes.duplicate()
 		for i in 2:
 			if _ai_random[i]:
 				heroes[i] = _random_hero()
+	var ai_level: String = _ai_levels[1]
+	if level_override != "":
+		if not AILevels.ids().has(level_override):
+			push_error("Unknown AI level: " + level_override)
+			return
+		ai_level = level_override
 	_clear_title()
-	if not await _wait_ai([[_ai_levels[1], heroes[1]]]):
+	if not await _wait_ai([[ai_level, heroes[1]]]):
 		return
 	online = false
 	ai_mode = true
 	_ai_vs_ai_mode = false
 	seat = 0
 	_mode = "ai"
-	var agent = _new_ai_agent(1, heroes[1])
+	_active_ai_level = ai_level
+	_tutorial_exam_active = tutorial_exam
+	_tutorial_exam_picks = heroes.duplicate() if tutorial_exam else []
+	var agent = AILevels.agent(ai_level, heroes[1])
 	game = Game.new()
 	var my_game = game
 	var first := randi() % 2
@@ -1938,6 +2014,10 @@ func _on_game_over(winner: int, note := "") -> void:
 		t.text = "ПОБЕДИЛ ИИ %d" % (winner + 1)
 		line = "%s выигрывает! Счёт серии — ИИ 1 (%s) %d : %d ИИ 2 (%s)" % [ps.name, game.players[0].name,
 			_ai_series[0], _ai_series[1], game.players[1].name]
+	if _tutorial_exam_active:
+		t.text = "ЭКЗАМЕН СДАН" if won else "ЭКЗАМЕН НЕ СДАН"
+		line = "Ты %s Джейка на сложности «Невозможный»." % (
+			"победил" if won else "пока не одолел")
 	var s := WoodUI.label(line, 24 if phone_layout else 30, UI.hero_color(ps.hero), 8)
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if phone_layout:
@@ -1980,6 +2060,31 @@ func _on_game_over(winner: int, note := "") -> void:
 			show_tutorial_language_menu(false, true))
 		save.visible = false
 		menu.pressed.connect(func():
+			_close_overlay(root)
+			_game_over_root = null
+			_end_game()
+			show_title())
+		_pop_in(v)
+		return
+	if _tutorial_exam_active:
+		var exam_picks: Array = _tutorial_exam_picks.duplicate()
+		again.text = "Пересдать экзамен"
+		again.pressed.connect(func():
+			auto_ref["active"] = false
+			_close_overlay(root)
+			_game_over_root = null
+			_end_game()
+			start_ai_game(exam_picks, "impossible", true))
+		other.text = "Собрать новую колоду"
+		other.pressed.connect(func():
+			auto_ref["active"] = false
+			_close_overlay(root)
+			_game_over_root = null
+			_end_game()
+			show_title()
+			show_tutorial_exam())
+		menu.pressed.connect(func():
+			auto_ref["active"] = false
 			_close_overlay(root)
 			_game_over_root = null
 			_end_game()
@@ -2095,6 +2200,8 @@ func _end_game() -> void:
 	online = false
 	ai_mode = false
 	_ai_vs_ai_mode = false
+	_tutorial_exam_active = false
+	_tutorial_exam_picks.clear()
 	_replay = null
 
 
@@ -2312,7 +2419,7 @@ func _run_update(root: Control, text: Label, row: Control) -> void:
 func _game_replay() -> Dictionary:
 	var d := Replay.from_game(game, _mode, maxi(seat, 0), version_text())
 	if _mode == "ai":
-		d["level"] = _ai_levels[1]
+		d["level"] = _active_ai_level
 	return d
 
 

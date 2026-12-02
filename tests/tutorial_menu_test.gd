@@ -4,6 +4,7 @@ const MainScene := preload("res://scenes/main.tscn")
 const Phone = preload("res://scripts/ui/phone.gd")
 const TouchInput = preload("res://scripts/ui/touch_input.gd")
 const WoodUI = preload("res://scripts/ui/wood_ui.gd")
+const DeckBuilder = preload("res://scripts/ui/deck_builder.gd")
 
 var main: Control
 var failures := 0
@@ -81,11 +82,47 @@ func _check_menu() -> void:
 		_check(_button("Базовое обучение") != null, "tutorial submenu has Basic Tutorial")
 		var advanced := _button("Продвинутое обучение")
 		_check(advanced != null and not advanced.disabled, "advanced tutorial is available")
+		var exam := _button("Экзамен")
+		_check(exam != null and not exam.disabled, "deck-building exam follows advanced tutorial")
 		var trainer := _button("Тренажёр")
 		_check(trainer != null and trainer.disabled, "trainer is disabled")
 		_check(_button("Правила") != null and _button("Управление") == null,
 				"tutorial submenu contains rules but not controls")
 		await _check_rules()
+		exam = _button("Экзамен")
+		if exam != null:
+			exam.pressed.emit()
+			await process_frame
+			var exam_text: Label
+			for label: Label in main.find_children("*", "Label", true, false):
+				if label.text.contains("колодостроительная игра"):
+					exam_text = label
+					break
+			_check(exam_text != null and exam_text.text.contains("Джейка")
+				and exam_text.text.contains("Невозможный")
+				and exam_text.text.contains("собственную легальную колоду"),
+				"exam introduction explains deckbuilding, the custom-deck rule and the final opponent")
+			var build_exam := _button("Собрать экзаменационную колоду")
+			_check(build_exam != null, "exam offers entry to the deck builder")
+			if build_exam != null:
+				build_exam.pressed.emit()
+				await process_frame
+				var builder: Control
+				for node: Node in main.find_children("*", "Control", true, false):
+					if node.get_script() == DeckBuilder:
+						builder = node
+						break
+				_check(builder != null and builder._pickable
+					and builder._use_btn != null and builder._use_btn.text == "К бою",
+					"exam only accepts a deck built and submitted through the constructor")
+				var builder_back := _button("Назад")
+				if builder_back != null:
+					builder_back.pressed.emit()
+					await process_frame
+			var exam_back := _button("Назад к обучению")
+			if exam_back != null:
+				exam_back.pressed.emit()
+				await process_frame
 		var back := _button("Назад")
 		_check(back != null, "tutorial submenu has a back button")
 		if back != null:
