@@ -387,52 +387,41 @@ func _create_darklands_piles() -> void:
 	var titles := ["Проклятия", "Барьеры", "Армия", "Теневые"]
 	var pile_centers := [Vector2(320.0, 245.0), Vector2(1535.0, 245.0),
 		Vector2(480.0, 245.0), Vector2(1700.0, 245.0)]
-	var pile_sizes := [Vector2(82.0, 114.0), Vector2(66.0, 92.0),
-		Vector2(112.0, 64.0), Vector2(80.0, 60.0)]
+	var card_size := Vector2(116.0, 162.0)
 	for index in kinds.size():
 		var kind: String = kinds[index]
-		var is_card_pile: bool = kind in ["curses", "barriers"]
-		var card_size: Vector2 = pile_sizes[index] if is_card_pile else Vector2.ZERO
 		var button := Button.new()
 		button.name = "DarklandsPile_" + kind
 		button.set_meta("darklands_pile_kind", kind)
-		button.set_meta("darklands_card_pile", is_card_pile)
-		button.size = Vector2(card_size.x, card_size.y + 22.0) if is_card_pile else pile_sizes[index]
-		button.position = pile_centers[index] - Vector2(button.size.x * 0.5,
-			card_size.y * 0.5 if is_card_pile else button.size.y * 0.5)
-		button.pivot_offset = Vector2(button.size.x * 0.5,
-			card_size.y * 0.5 if is_card_pile else button.size.y * 0.5)
+		button.set_meta("darklands_card_pile", true)
+		button.size = card_size + Vector2(8.0, 30.0)
+		button.position = pile_centers[index] - card_size * 0.5 - Vector2(2.0, 2.0)
+		button.pivot_offset = Vector2(button.size.x * 0.5, card_size.y * 0.5 + 2.0)
 		var empty_style := StyleBoxEmpty.new()
-		button.add_theme_stylebox_override("normal",
-			empty_style if is_card_pile else _pile_style(false))
-		button.add_theme_stylebox_override("hover",
-			empty_style if is_card_pile else _pile_style(true))
-		button.add_theme_stylebox_override("pressed",
-			empty_style if is_card_pile else _pile_style(true))
+		button.add_theme_stylebox_override("normal", empty_style)
+		button.add_theme_stylebox_override("hover", empty_style)
+		button.add_theme_stylebox_override("pressed", empty_style)
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
-		if is_card_pile:
-			button.mouse_entered.connect(_set_pile_card_hover.bind(button, true))
-			button.mouse_exited.connect(_set_pile_card_hover.bind(button, false))
+		button.mouse_entered.connect(_set_pile_card_hover.bind(button, true))
+		button.mouse_exited.connect(_set_pile_card_hover.bind(button, false))
 		world.add_child(button)
-		var icon := TextureRect.new()
-		icon.name = "PileArt"
-		icon.position = Vector2.ZERO if is_card_pile else Vector2(5, 5)
-		icon.size = card_size if is_card_pile else Vector2(38, 54)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED \
-			if is_card_pile else TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		icon.material = CardView.SHARP
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(icon)
+		for layer in 3:
+			var card_back := TextureRect.new()
+			card_back.name = "PileArt" if layer == 2 else "PileCardBack%d" % layer
+			card_back.position = Vector2(2.0 + layer * 3.0, 2.0 + layer * 3.0)
+			card_back.size = card_size
+			card_back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			card_back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			card_back.texture = _pile_back(kind)
+			card_back.material = CardView.SHARP
+			card_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			button.add_child(card_back)
 		var label := WoodUI.label("", 15, UI.CREAM, 3)
 		label.name = "PileLabel"
-		label.position = Vector2(0.0, card_size.y + 1.0) \
-			if is_card_pile else Vector2(45.0, 4.0)
-		label.size = Vector2(button.size.x, 20.0) \
-			if is_card_pile else Vector2(88.0, 56.0)
+		label.position = Vector2(0.0, card_size.y + 5.0)
+		label.size = Vector2(card_size.x + 8.0, 20.0)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(label)
 		button.tooltip_text = titles[index]
@@ -457,18 +446,14 @@ func _refresh_darklands_piles() -> void:
 		"army": game.players[2].deck.size(),
 		"darklings": game.darklings.size(),
 	}
-	var titles := {
-		"curses": "Проклятия",
-		"barriers": "Барьеры",
-		"army": "Армия",
-		"darklings": "Теневые",
-	}
 	for kind: String in _dark_pile_controls:
 		var button: Button = _dark_pile_controls[kind]
 		var label: Label = button.get_node("PileLabel")
-		label.text = str(counts[kind]) if button.get_meta("darklands_card_pile", false) \
-			else "%s\n%d" % [titles[kind], counts[kind]]
-		(button.get_node("PileArt") as TextureRect).texture = _pile_art(kind)
+		button.visible = counts[kind] > 0
+		label.text = str(counts[kind])
+		for layer in 3:
+			var card_name := "PileArt" if layer == 2 else "PileCardBack%d" % layer
+			(button.get_node(card_name) as TextureRect).visible = counts[kind] > layer
 
 
 func _update_hud() -> void:
@@ -1228,13 +1213,13 @@ func _add_field_card(parent: Control, card, side: int, lane: int,
 func _add_piles() -> void:
 	var piles := [
 		{"kind": "curses", "title": "Проклятия", "count": game.dark_curses.size(),
-			"texture": _pile_art("curses")},
+			"texture": _pile_back("curses")},
 		{"kind": "barriers", "title": "Барьеры", "count": game.dark_barriers.size(),
-			"texture": _pile_art("barriers")},
+			"texture": _pile_back("barriers")},
 		{"kind": "army", "title": "Армия", "count": game.players[2].deck.size(),
-			"texture": _pile_art("army")},
+			"texture": _pile_back("army")},
 		{"kind": "darklings", "title": "Теневые", "count": game.darklings.size(),
-			"texture": _pile_art("darklings")},
+			"texture": _pile_back("darklings")},
 	]
 	for index in piles.size():
 		var data: Dictionary = piles[index]
@@ -1279,22 +1264,17 @@ func _pile_style(hovered: bool) -> StyleBoxFlat:
 	return style
 
 
-func _pile_art(kind: String) -> Texture2D:
-	match kind:
-		"curses":
-			if not game.dark_curses.is_empty():
-				var entry := _curse_entry(String(game.dark_curses.back()))
-				return _load_art(DARKLANDS_ART + "curses/" + String(entry.get("image", "")))
-		"barriers":
-			if not game.dark_barriers.is_empty():
-				var entry := _barrier_entry(String(game.dark_barriers.back()))
-				return _load_art(DARKLANDS_ART + "barriers/" + String(entry.get("image", "")))
-		"army":
-			var deck: Array = game.players[2].deck
-			return _card_art(deck.back()) if not deck.is_empty() else null
-		"darklings":
-			return _card_art(game.darklings.back()) if not game.darklings.is_empty() else null
-	return null
+func _pile_back(kind: String) -> Texture2D:
+	var back_image: String = {
+		"curses": "image (14).png",
+		"barriers": "image (15).png",
+		"army": "image (16).png",
+		"darklings": "image (16).png",
+	}.get(kind, "")
+	if back_image == "":
+		push_warning("DarkLands card pile has no card back: " + kind)
+		return null
+	return _load_art(DARKLANDS_ART + "backs/" + back_image)
 
 
 func _barrier_entry(id: String) -> Dictionary:
@@ -1307,45 +1287,22 @@ func _barrier_entry(id: String) -> Dictionary:
 
 
 func _show_pile_peek(kind: String) -> void:
+	var count := 0
 	var title := ""
-	var name := ""
-	var description := ""
-	var texture: Texture2D
 	match kind:
 		"curses":
-			title = "Колода Проклятий · %d" % game.dark_curses.size()
-			if not game.dark_curses.is_empty():
-				var entry := _curse_entry(String(game.dark_curses.back()))
-				name = String(entry.get("name", entry.get("id", "Проклятие")))
-				texture = _pile_art(kind)
-				for effect: Dictionary in entry.get("effects", []):
-					if description != "":
-						description += "\n"
-					description += String(effect.get("summary", ""))
+			count = game.dark_curses.size()
+			title = "Колода Проклятий"
 		"barriers":
-			title = "Колода Барьеров · %d" % game.dark_barriers.size()
-			if not game.dark_barriers.is_empty():
-				var entry := _barrier_entry(String(game.dark_barriers.back()))
-				name = String(entry.get("name", entry.get("id", "Барьер")))
-				description = String(entry.get("summary", ""))
-				texture = _pile_art(kind)
+			count = game.dark_barriers.size()
+			title = "Колода Барьеров"
 		"army":
-			var deck: Array = game.players[2].deck
-			title = "Армия Повелителя · %d" % deck.size()
-			if not deck.is_empty():
-				var card = deck.back()
-				name = card.card_name()
-				description = "%d атака · %d защита" % [
-					int(card.def().get("attack", 0)), int(card.def().get("defense", 0))]
-				texture = _card_art(card)
+			count = game.players[2].deck.size()
+			title = "Колода Армии"
 		"darklings":
-			title = "Теневые существа · %d" % game.darklings.size()
-			if not game.darklings.is_empty():
-				var card = game.darklings.back()
-				name = card.card_name()
-				description = String(card.def().get("summary", "Запас Теневых существ"))
-				texture = _card_art(card)
-	if title == "":
+			count = game.darklings.size()
+			title = "Колода Теневых"
+	if title == "" or count == 0:
 		return
 	var overlay := ColorRect.new()
 	overlay.name = "DarklandsPilePeek"
@@ -1358,35 +1315,24 @@ func _show_pile_peek(kind: String) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(680.0, 440.0)
+	panel.custom_minimum_size = Vector2(420.0, 390.0)
 	panel.add_theme_stylebox_override("panel", WoodUI.window())
 	center.add_child(panel)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
 	panel.add_child(content)
-	content.add_child(WoodUI.label(title, 23, WoodUI.GOLD, 5))
-	var card_row := HBoxContainer.new()
-	card_row.add_theme_constant_override("separation", 18)
-	card_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_child(card_row)
-	if texture != null:
-		var image := TextureRect.new()
-		image.custom_minimum_size = Vector2(220.0, 310.0)
-		image.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		image.texture = texture
-		image.material = CardView.SHARP
-		card_row.add_child(image)
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_child(WoodUI.label(name, 25, UI.CREAM, 5))
-	var summary := WoodUI.label(description if description != "" else "Стопка пуста.",
-		18, UI.CREAM, 4)
-	summary.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(summary)
-	card_row.add_child(info)
+	var heading := WoodUI.label("%s · %d карт" % [title, count], 23, WoodUI.GOLD, 5)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(heading)
+	var image := TextureRect.new()
+	image.name = "PileBackPreview"
+	image.custom_minimum_size = Vector2(200.0, 280.0)
+	image.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.texture = _pile_back(kind)
+	image.material = CardView.SHARP
+	content.add_child(image)
 	var close := WoodUI.button("Закрыть", UI.BLUE, 20, Vector2(200.0, 52.0))
 	content.add_child(close)
 	close.pressed.connect(overlay.queue_free)

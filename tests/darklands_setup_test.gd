@@ -262,39 +262,46 @@ func _run(main) -> void:
 		_check(right_hud,
 			"standard hero panels and action buttons remain docked on the right")
 		var piles_functional := true
+		var pile_backs := {
+			"curses": "image (14).png",
+			"barriers": "image (15).png",
+			"army": "image (16).png",
+			"darklings": "image (16).png",
+		}
 		for pile_name in ["curses", "barriers", "army", "darklings"]:
 			var pile: Button = main.darklands_board.find_child(
 				"DarklandsPile_" + pile_name, true, false)
+			var top_card: TextureRect = pile.get_node("PileArt") if pile != null else null
 			piles_functional = piles_functional and pile != null \
-				and pile.get_meta("darklands_pile_kind", "") == pile_name
-		_check(piles_functional, "curse, barrier, army, and reserve piles are interactive")
+				and pile.get_meta("darklands_pile_kind", "") == pile_name \
+				and pile.get_meta("darklands_card_pile", false) \
+				and top_card != null and top_card.texture != null \
+				and top_card.texture.resource_path.ends_with(String(pile_backs[pile_name])) \
+				and pile.get_node_or_null("PileCardBack0") != null \
+				and pile.get_node_or_null("PileCardBack1") != null
+		_check(piles_functional,
+			"all special piles are stacked face-down cards on their marked tablet spaces")
 		var curse_pile: Button = main.darklands_board.find_child(
 			"DarklandsPile_curses", true, false)
 		if curse_pile != null:
 			var curse_art: TextureRect = curse_pile.get_node("PileArt")
-			var barrier_pile: Button = main.darklands_board.find_child(
-				"DarklandsPile_barriers", true, false)
-			var barrier_art: TextureRect = barrier_pile.get_node("PileArt") \
-				if barrier_pile != null else null
-			var card_piles_are_visible: bool = curse_pile.get_meta(
-				"darklands_card_pile", false) and curse_art.texture != null \
-				and curse_art.size.y > curse_art.size.x \
-				and barrier_pile != null \
-				and barrier_pile.get_meta("darklands_card_pile", false) \
-				and barrier_art != null and barrier_art.texture != null \
-				and barrier_art.size.y > barrier_art.size.x
-			_check(card_piles_are_visible,
-				"curse and barrier top cards lie face-up in their marked tablet spaces")
 			curse_pile.mouse_entered.emit()
 			await create_timer(0.2).timeout
-			_check(curse_pile.scale.x > 1.0,
-				"hovering a curse pile enlarges its visible top card")
+			_check(curse_pile.scale.x > 1.0 and curse_art.texture.resource_path.ends_with(
+				"image (14).png"),
+				"hovering a face-down curse stack enlarges its card back")
 			curse_pile.mouse_exited.emit()
 			await create_timer(0.2).timeout
 			curse_pile.pressed.emit()
 			await process_frame
 			var pile_peek: Node = main.darklands_board.find_child("DarklandsPilePeek", true, false)
-			_check(pile_peek != null, "opening a pile shows its current top card")
+			var pile_peek_card: TextureRect = pile_peek.find_child(
+				"PileBackPreview", true, false) if pile_peek != null else null
+			_check(pile_peek_card != null and pile_peek_card.texture != null
+				and pile_peek_card.texture.resource_path.ends_with("image (14).png")
+				and (pile_peek as Control).find_children("*", "Label", true, false)
+					.any(func(label: Label): return label.text.contains("карт")),
+				"opening a pile shows only its card back and remaining count")
 			if pile_peek != null:
 				for button: Button in pile_peek.find_children("*", "Button", true, false):
 					if button.text == "Закрыть":
