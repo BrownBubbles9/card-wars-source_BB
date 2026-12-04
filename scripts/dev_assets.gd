@@ -19,6 +19,11 @@ static func load_packs() -> void:
 	if loaded or OS.has_feature("template") or ResourceLoader.exists(PROBE):
 		return
 	loaded = true
+	# Cache the project's code before mounting the installed pack, which may contain older scripts.
+	var project_main: Script = load("res://scripts/ui/main.gd")
+	if project_main == null:
+		push_error("Could not load the project's main script before mounting game assets.")
+		return
 	var packs := []
 	# The newest first: a pack loaded later does not replace what is already there.
 	var state := PatchLoader.read_state()

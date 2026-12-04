@@ -57,6 +57,9 @@ var _toasts: VBoxContainer
 var _profile: Control = null
 var _last_rows: Array = []      # the rows of the last answer (for the avatars that come later)
 var _picking := false           # the chat tab shows the list of own decks to send («Колода»)
+var _dm_list := false           # the chat tab shows the list of private chats («Личные»)
+var _dm_rows: VBoxContainer
+var _dm_filter := ""
 var _fans := {}                 # "<height>:<card ids>" -> the fan picture of a deck (_fan_texture)
 
 
@@ -240,7 +243,7 @@ func toggle() -> void:
 func show_panel(tab := "", channel = null) -> void:
 	if channel != null:
 		_channel = channel
-	_shown = true
+		_dm_list = false
 	_panel.visible = true
 	_place()
 	_panel.position.x = size.x + 12.0
@@ -286,6 +289,7 @@ func _show_tab(tab: String) -> void:
 	_chat_log = null
 	_chat_edit = null
 	_chips = null
+	_dm_rows = null
 	if tab != "chat":
 		social.read("-")
 	match tab:
@@ -615,6 +619,8 @@ func _answer_watch(nick: String) -> void:
 func _watch_message(ch: String, msg: Dictionary) -> bool:
 	if msg.get("me", false) or msg.get("sys", false) or ch == Social.COMMON or ch == Social.GAME:
 		return false
+	if m.tournament_organizer != null and m.tournament_organizer.handle_watch_message(ch, msg):
+		return true
 	var text := String(msg.get("text", "")).strip_edges()
 	if text == Social.WATCH_ON or text == Social.WATCH_OFF:
 		if msg.get("live", false):
@@ -661,9 +667,8 @@ func open_chat(ch: String) -> void:
 
 
 func _chat_tab() -> void:
-	var channels := _channels()
-	if not channels.has(_channel):
-		_channel = channels[0] if not channels.is_empty() else Social.COMMON
+	if _channel == Social.GAME and not (m.game_chat_on() or social.chats.has(Social.GAME)):
+		_channel = Social.COMMON
 	_chips = HBoxContainer.new()
 	_chips.add_theme_constant_override("separation", 6)
 	var chip_scroll := ScrollContainer.new()
@@ -672,11 +677,26 @@ func _chat_tab() -> void:
 	chip_scroll.add_child(_chips)
 	_body.add_child(chip_scroll)
 	_refresh_chips()
+	if _dm_list:
+		social.read("-")
+		_dm_list_view()
+		return
 	if _channel == Social.COMMON and _offline_body():
 		return
 	if _picking:
 		_deck_picker()
 		return
+	if _is_private(_channel):
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 8)
+		_body.add_child(head)
+		head.add_child(_small("‹ Все личные", UI.BLUE, func():
+			_dm_list = true
+			_show_tab("chat")))
+		var who := WoodUI.label(_channel, 24, GOLD, 4)
+		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		who.clip_text = true
+		head.add_child(who)
 	var log_panel := PanelContainer.new()
 	log_panel.add_theme_stylebox_override("panel", WoodUI.inset(7, 12, 8))
 	log_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -725,18 +745,16 @@ func _chat_tab() -> void:
 		_chat_edit.grab_focus.call_deferred()
 
 
-## The channels of the chip row: the match's while there is one, the common one, private ones.
-func _channels() -> Array:
-	var out := []
-	if m.game_chat_on() or social.chats.has(Social.GAME):
-		out.append(Social.GAME)
-	out.append(Social.COMMON)
-	for ch: String in social.chats:
-		if ch != Social.GAME and ch != Social.COMMON:
-			out.append(ch)
-	if _channel != Social.GAME and _channel != Social.COMMON and not out.has(_channel):
-		out.append(_channel)
-	return out
+func _is_private(ch: String) -> bool:
+	return ch != Social.GAME and ch != Social.COMMON
+
+
+func _private_unread() -> int:
+	var n := 0
+	for ch: String in social.unread:
+		if _is_private(ch):
+			n += int(social.unread[ch])
+	return n
 
 
 func _refresh_chips() -> void:
@@ -744,18 +762,92 @@ func _refresh_chips() -> void:
 		return
 	for ch in _chips.get_children():
 		ch.queue_free()
-	for ch: String in _channels():
-		var name: String = {Social.GAME: "Игра", Social.COMMON: "Общий"}.get(ch, ch)
-		var b := WoodUI.tab(name, 20, Vector2(0, 48))
-		WoodUI.set_tab(b, ch == _channel)
+	var entries := []
+	if m.game_chat_on() or social.chats.has(Social.GAME):
+		entries.append([Social.GAME, "Игра"])
+	entries.append([Social.COMMON, "Общий"])
+	entries.append(["", "Личные"])
+	for entry: Array in entries:
+		var ch: String = entry[0]
+		var is_dm: bool = ch == ""
+		var active: bool = (_dm_list or _is_private(_channel)) if is_dm else (not _dm_list and ch == _channel)
+		var b := WoodUI.tab(String(entry[1]), 20, Vector2(0, 48))
+		WoodUI.set_tab(b, active)
 		var badge := _badge()
 		b.add_child(badge)
-		_set_badge(badge, 0 if ch == _channel else int(social.unread.get(ch, 0)))
+		var unread: int = _private_unread() if is_dm else int(social.unread.get(ch, 0))
+		_set_badge(badge, 0 if (active and not is_dm) else unread)
 		b.pressed.connect(func():
-			_channel = ch
 			_picking = false
+			if is_dm:
+				_dm_list = true
+			else:
+				_dm_list = false
+				_channel = ch
 			_show_tab("chat"))
 		_chips.add_child(b)
+
+
+## The «Личные» tab: every private chat in one list, the newest first, found by a part of the nick.
+func _dm_list_view() -> void:
+	var search := LineEdit.new()
+	search.placeholder_text = "Поиск по нику"
+	search.clear_button_enabled = true
+	WoodUI.edit(search, 22)
+	_body.add_child(search)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(scroll)
+	_dm_rows = VBoxContainer.new()
+	_dm_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dm_rows.add_theme_constant_override("separation", 6)
+	scroll.add_child(_dm_rows)
+	_dm_filter = ""
+	search.text_changed.connect(func(t: String):
+		_dm_filter = t.strip_edges().to_lower()
+		_fill_dm_rows())
+	_fill_dm_rows()
+
+
+func _fill_dm_rows() -> void:
+	if _dm_rows == null or not is_instance_valid(_dm_rows):
+		return
+	for row in _dm_rows.get_children():
+		row.queue_free()
+	var nicks := []
+	for ch: String in social.chats:
+		if _is_private(ch) and (_dm_filter == "" or ch.to_lower().contains(_dm_filter)):
+			nicks.append(ch)
+	nicks.sort_custom(func(a: String, b: String) -> bool:
+		return int(social.last_at.get(a, 0)) > int(social.last_at.get(b, 0)))
+	if nicks.is_empty():
+		var hint := "Ничего не найдено" if _dm_filter != "" else "Личных сообщений пока нет. Напиши другу из вкладки «Друзья»."
+		var l := WoodUI.label(hint, 20, Color(0.72, 0.68, 0.6), 0)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_dm_rows.add_child(l)
+		return
+	for ch: String in nicks:
+		var lines: Array = social.chats[ch]
+		var preview := ""
+		if not lines.is_empty():
+			var last: Dictionary = lines[-1]
+			var text := String(last.get("text", "")).replace("\n", " ")
+			preview = "колода" if DeckShare.is_deck(text) else text
+			if last.get("me", false):
+				preview = "Вы: " + preview
+		var b := WoodUI.tab("%s\n%s" % [ch, preview.substr(0, 60)], 20, Vector2(0, 66))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		WoodUI.set_tab(b, false)
+		var badge := _badge()
+		b.add_child(badge)
+		_set_badge(badge, int(social.unread.get(ch, 0)))
+		b.pressed.connect(func():
+			_dm_list = false
+			_channel = ch
+			_show_tab("chat"))
+		_dm_rows.add_child(b)
 
 
 func _send(text: String) -> void:
@@ -1004,6 +1096,10 @@ func _on_message(ch: String, msg: Dictionary) -> void:
 	var service := _watch_message(ch, msg)
 	if ch != Social.COMMON and ch != Social.GAME and Social.is_service(String(msg.get("text", ""))):
 		return      # the eye's messages (Social.add keeps them out of the chat)
+	if _shown and _tab == "chat" and _dm_list:
+		if _is_private(ch):
+			_fill_dm_rows()
+		return
 	if _shown and _tab == "chat" and ch == _channel:
 		_append(msg)
 		social.read(ch)

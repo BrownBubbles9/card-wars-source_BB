@@ -48,6 +48,13 @@ static var PLAYMAT: Texture2D = load("res://assets/ui/playmat.webp")
 ## The phone's playmat: the top deck and discard frame drawn lower (tools/make_phone_mat.py),
 ## so the close view (PHONE_FOCUS) shows both rows of piles over the whole height.
 static var PLAYMAT_PHONE: Texture2D = load("res://assets/ui/playmat_phone.webp")
+
+
+static func refresh_external_assets() -> void:
+	PLAYMAT = load("res://assets/ui/playmat.webp")
+	PLAYMAT_PHONE = load("res://assets/ui/playmat_phone.webp")
+
+
 const MAT_SCALE := 0.88
 const PHONE_TOP_DY := 155.0 * MAT_SCALE
 const MAT_ORIGIN := Vector2(-13.76, -15.68)
@@ -298,6 +305,7 @@ var enemy_intro: Callable = Callable()   # «Бесконечный поезд»
 var replay_steps = null         # the steps while a replay plays
 var _opened := false            # the first turn has begun: its tune and the heroes' greeting are done
 var live_replay := false        # «Наблюдать»: the steps keep coming from the host of an online match
+var tournament_mini := false    # A spectator table embedded in the organizer; never takes keyboard focus.
 var _replay_pos := 0
 var _replay_running := false
 var _seek_to := -1              # a jump the playback makes once the current step is played
@@ -330,7 +338,7 @@ func _ready() -> void:
 	_build_world()
 	_build_hud()
 	_build_overlays()
-	if _kn() != null:
+	if _kn() != null and not tournament_mini:
 		_kn().claim(self)
 
 
@@ -2935,7 +2943,7 @@ func _kb_free(menus := false) -> bool:
 
 ## For KeyNav: its frame waits while the table has the keys.
 func kb_claims() -> bool:
-	return _kb_free()
+	return not tournament_mini and _kb_free()
 
 
 func _kb_input(k: InputEventKey) -> bool:

@@ -34,6 +34,21 @@ static var WAGON_BOSS: Texture2D = load("res://assets/run/wagon_boss.png")
 static var DOOR_FRAME: Texture2D = load("res://assets/run/door_frame.png")
 static var DOOR_LEAF: Texture2D = load("res://assets/run/door_leaf.png")
 static var DOOR_ROOM: Texture2D = load("res://assets/run/door_room.png")
+
+
+static func refresh_external_assets() -> void:
+	REST_PICTURE = load("res://assets/bg/tree_fort.jpg")
+	SHOP_PICTURE = load("res://assets/bg/fireflies.jpg")
+	UPGRADE_PICTURE = load("res://assets/bg/giant_tree.jpg")
+	LAND_PICTURE = load("res://assets/bg/earth.jpg")
+	CARD_BACK = load("res://assets/cards/sharp/_back.res")
+	WAGON = load("res://assets/run/wagon.png")
+	WAGON_BOSS = load("res://assets/run/wagon_boss.png")
+	DOOR_FRAME = load("res://assets/run/door_frame.png")
+	DOOR_LEAF = load("res://assets/run/door_leaf.png")
+	DOOR_ROOM = load("res://assets/run/door_room.png")
+
+
 const INK := Color(0.11, 0.18, 0.1)
 const GOLD := Color(1.0, 0.86, 0.35)
 const LEVEL_COLOR := Color(0.55, 0.88, 1.0)

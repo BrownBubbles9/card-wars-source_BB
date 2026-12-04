@@ -146,11 +146,8 @@ var _voice_until := 0.0           # no new line of a hero before this time
 var _last_line := ""
 
 
-func _init() -> void:
-	DevAssets.load_packs()       # the open source copy: pictures and sounds of an installed game
-
-
 func _ready() -> void:
+	DevAssets.load_packs()
 	_rng.randomize()
 	randomize()          # the mixes shuffle with the global generator
 	_setup_bus()

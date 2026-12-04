@@ -54,6 +54,7 @@ const Ranked = preload("res://scripts/ui/main/ranked.gd")
 const SandboxStart = preload("res://scripts/ui/main/sandbox_start.gd")
 const Social = preload("res://scripts/net/social.gd")
 const SocialPanel = preload("res://scripts/ui/social_panel.gd")
+const TournamentOrganizer = preload("res://scripts/ui/tournament_organizer.gd")
 const RUN_COLOR := Color(0.86, 0.32, 0.62)
 const MODE_NAMES := {"hotseat": "на одном устройстве", "ai": "против ИИ", "aivsai": "ИИ против ИИ", "net": "по сети",
 	"teams": "2 на 2", "teams_net": "2 на 2 по сети", "three": "на троих", "three_net": "на троих по сети"}
@@ -130,6 +131,7 @@ var updater: Node
 var account: Account                 # the player's account on the room server (a guest while not logged in)
 var social: Social                   # players online, friends, chat (scripts/net/social.gd)
 var social_ui: SocialPanel           # its panel on the right, on a layer over the windows
+var tournament_organizer: TournamentOrganizer
 var _pill_shown := true
 var _remote_nick := ""               # the other player of an online match for two
 var _play_root: Control = null      # the «Играть» menu while it is open
@@ -215,6 +217,8 @@ func _install_key_nav() -> void:
 
 
 func _ready() -> void:
+	Board.refresh_external_assets()
+	RunScreen.refresh_external_assets()
 	UI.add_font_fallback()
 	BugReport.install()
 	_install_key_nav()
@@ -299,6 +303,11 @@ func _ready() -> void:
 	social_ui = SocialPanel.new()
 	social_ui.setup(self)
 	social_layer.add_child(social_ui)
+	tournament_organizer = TournamentOrganizer.new()
+	tournament_organizer.setup(self)
+	add_child(tournament_organizer)
+	if OS.get_cmdline_user_args().has("--tournament-organizer"):
+		tournament_organizer.open()
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	show_title()

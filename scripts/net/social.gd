@@ -53,6 +53,7 @@ var count := 0                      # accounts online (with ours)
 var requests: Array = []            # nicks that asked us to be friends, not answered yet
 var chats := {}                     # channel -> Array of {"nick", "text", "rb", "tag", "me": bool, "sys": bool}
 var unread := {}                    # channel -> new messages nobody has looked at
+var last_at := {}                   # channel -> when its last message came (for the list of private chats)
 var open_channel := "-"             # the channel the player looks at now (its messages are read at once)
 var best := 0                       # the record of the train to report
 var server_best := -1               # the record the server keeps (s_ok), -1 before it said
@@ -269,6 +270,7 @@ func add(ch: String, msg: Dictionary) -> void:
 	if not chats.has(ch):
 		chats[ch] = []
 	chats[ch].append(msg)
+	last_at[ch] = Time.get_ticks_msec()
 	if chats[ch].size() > KEEP:
 		chats[ch].pop_front()
 	if ch != open_channel and not msg.get("me", false) and not msg.get("sys", false):
